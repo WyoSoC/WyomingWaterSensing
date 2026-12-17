@@ -550,6 +550,40 @@ static void radioOff() {
 
 static time_t nextBoundary(time_t now, int every) { return (now / every + 1) * every; }
 
+// ---- clock --------------------------------------------------------------------
+// Device OS sets the clock when it connects to the cloud. A board that stays connected
+// (external power) may not resync for days, so resync explicitly once a day and log the
+// correction, which shows how much the clock drifts (1 s resolution).
+
+time_t syncAskedTime = 0;       // board time when the sync was requested (0 = none pending)
+unsigned long syncAskedMs = 0;
+time_t lastSyncAt = 0;          // board time of our last completed sync (0 = none since boot)
+
+static void maintainTimeSync() {
+    if (!Particle.connected() || !Time.isValid()) { syncAskedTime = 0; return; }
+    if (syncAskedTime) {
+        if (Particle.syncTimePending()) {
+            if (millis() - syncAskedMs > 30000) {           // no answer: retry in 10 min
+                Log.warn("clock sync: no answer");
+                lastSyncAt = Time.now() - TIME_SYNC_EVERY_S + 600;
+                syncAskedTime = 0;
+            }
+            return;
+        }
+        long expected = (long)syncAskedTime + (long)((millis() - syncAskedMs + 500) / 1000);
+        Log.info("clock synced, corrected by %+ld s", (long)Time.now() - expected);
+        lastSyncAt = Time.now();
+        syncAskedTime = 0;
+        return;
+    }
+    // (Particle.timeSyncedLast() returns a millis() value, not a time: track our own.)
+    if (lastSyncAt == 0 || Time.now() - lastSyncAt >= TIME_SYNC_EVERY_S) {
+        syncAskedTime = Time.now();
+        syncAskedMs = millis();
+        Particle.syncTime();
+    }
+}
+
 static void endSend(bool ok) {
     time_t now = Time.now();
     nextSendAt = ok ? nextBoundary(now, SEND_EVERY_S)
@@ -557,7 +591,11 @@ static void endSend(bool ok) {
     Log.info("send %s; %lu rows waiting; next send %s UTC", ok ? "done" : "FAILED",
              (unsigned long)store.pending(), Time.format(nextSendAt, "%H:%M").c_str());
     sendState = IDLE;
-    if (onBattery()) radioOff();
+    if (Particle.syncTimePending()) {   // let a daily clock sync finish before going offline
+        waitFor(Particle.syncTimeDone, 10000);
+        maintainTimeSync();
+    }
+    if (onBattery() && !benchActive()) radioOff();
 }
 
 static void runSend() {
@@ -734,6 +772,7 @@ void loop() {
         nextReadAt = nextBoundary(now, READ_EVERY_S);
     }
 
+    maintainTimeSync();
     runSend();
     handleBench();
     sendBenchLog();

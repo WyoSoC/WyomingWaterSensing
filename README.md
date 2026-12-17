@@ -116,6 +116,10 @@ Muon ──"sensors" event, every 6 h──▶ Particle Cloud ──webhook─�
   battery temperature zone are still stored on the board but no longer sent.
 - The first event of each send also reports cellular signal strength (RSRP), quality (RSRQ), network
   type and seconds to connect; the test database keeps them in `network_reports`.
+- Clock: set by Device OS when the board connects, and re-synced by the firmware once a day
+  (`TIME_SYNC_EVERY_S`), also while it stays connected on external power. Each sync logs its
+  correction ("clock synced, corrected by +1 s"). A complete power loss loses the time until the
+  board reaches the cloud again.
 - The charger's input current limit is raised from its 100 mA default to 500 mA (`CHARGER_INPUT_LIMIT_MA`)
   for the 5 V 500 mA solar panel.
 - `ingest/`: Postgres 17 + FastAPI + Grafana in Docker (`docker compose up -d` in `ingest/`).
