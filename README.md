@@ -61,6 +61,24 @@ Serial port: macOS `/dev/cu.usbmodem*`, Linux `/dev/ttyACM*`.
 Local (offline) compilation needs the Device OS toolchain from the
 Particle Workbench extension in VS Code; the CLI's `compile` uses Particle's cloud compiler.
 
+## Bench mode (logs over Wi-Fi, no USB cable)
+
+The Muon only draws power from a USB-C port that supports USB-C PD at 9 V, so a computer's USB
+port gives serial data but no power or charging. To work on a board powered by VIN, solar or a
+PD charger without a cable:
+
+```sh
+python3 tools/benchlog.py                    # on a computer on the same Wi-Fi network
+particle call <device> bench "on"            # 60 min; or "on 30" (max 480), "off"
+particle flash <device> firmware/firmware.bin   # over the air, any time the board is online
+```
+
+In bench mode the board uses Wi-Fi (credentials from setup) instead of cellular, stays awake, and
+broadcasts its log lines and readings on UDP port 5140. It switches itself off after the set
+time, after a reset, or if it cannot connect over Wi-Fi within 2 minutes. The command only reaches
+the board while it is online: always on external power, only during the 6-hourly sends on battery.
+Each call costs 1 data operation; over-the-air updates cost none.
+
 ## Sensors (Qwiic / I2C `Wire`)
 
 | Sensor | Address | Driver |

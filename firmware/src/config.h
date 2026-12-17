@@ -21,6 +21,13 @@ const bool FORCE_BATTERY = false;
 const int ROW_S = READ_EVERY_S * READS_PER_ROW;
 // Send over cellular only: Wi-Fi is switched off. false = use whatever network works.
 const bool CELLULAR_ONLY = true;
+// Bench mode, switched from the cloud: particle call <device> bench "on [minutes]" / "off".
+// While on: Wi-Fi instead of cellular, stays awake, log lines are broadcast over UDP to the
+// local network (tools/benchlog.py on a computer prints them). Switches itself off.
+const int BENCH_DEFAULT_MIN = 60;
+const int BENCH_MAX_MIN = 480;
+const uint16_t BENCH_LOG_PORT = 5140;
+const unsigned long BENCH_WIFI_TIMEOUT_MS = 2 * 60 * 1000;   // no Wi-Fi cloud connection: give up
 // Charger input current limit (bq24195 IINLIM): matches the 5 V 500 mA solar panel.
 // Allowed: 100, 150, 500, 900, 1200, 1500, 2000, 3000 mA.
 const uint16_t CHARGER_INPUT_LIMIT_MA = 500;

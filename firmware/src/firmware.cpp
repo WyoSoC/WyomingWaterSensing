@@ -31,12 +31,100 @@
 #include "VCNL4010.h"
 #include "RowStore.h"
 #include <dirent.h>
+#include <mutex>
 #include <unistd.h>
 
 SYSTEM_MODE(SEMI_AUTOMATIC);   // we decide when to connect (battery saving)
 SYSTEM_THREAD(ENABLED);
 
 SerialLogHandler logHandler(LOG_LEVEL_INFO);
+
+// ---- bench mode -------------------------------------------------------------
+// Switched on from the cloud; Wi-Fi + log lines over UDP to the local network.
+
+time_t benchUntil = 0;              // bench mode on until this time (0 = off)
+volatile int benchRequest = -1;     // from the cloud function: minutes (0 = off), -1 = none
+unsigned long benchRequestAt = 0;
+
+static bool benchActive() { return benchUntil && Time.isValid() && Time.now() < benchUntil; }
+
+// Log handler that collects lines while bench mode is on; loop() broadcasts them.
+// (Log handlers may run on any thread and must not send or log themselves.)
+class BenchLogHandler : public LogHandler {
+public:
+    BenchLogHandler() : LogHandler(LOG_LEVEL_INFO) { LogManager::instance()->addHandler(this); }
+    void add(const char *line) {
+        if (!benchUntil) return;
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (buf_.length() + strlen(line) + 1 > 4096) return;   // full: drop
+        buf_ += line;
+        buf_ += "\n";
+    }
+    String take() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        String out = buf_;
+        buf_ = "";
+        return out;
+    }
+protected:
+    void logMessage(const char *msg, LogLevel level, const char *category,
+                    const LogAttributes &attr) override {
+        if (!benchUntil) return;
+        char line[300];
+        snprintf(line, sizeof(line), "%s [%s] %s: %s", Time.format(TIME_FORMAT_ISO8601_FULL).c_str(),
+                 category ? category : "", LogHandler::levelName(level), msg);
+        add(line);
+    }
+private:
+    std::mutex mutex_;
+    String buf_;
+};
+BenchLogHandler benchLog;
+UDP benchUdp;
+
+// Sends collected log lines as UDP broadcast packets on the Wi-Fi network.
+static void sendBenchLog() {
+#if Wiring_WiFi
+    static bool udpOpen = false;
+    if (!benchActive() || !WiFi.ready()) {
+        if (udpOpen) { benchUdp.stop(); udpOpen = false; }
+        return;
+    }
+    String text = benchLog.take();
+    if (!text.length()) return;
+    if (!udpOpen) udpOpen = benchUdp.begin(0);
+    IPAddress ip = WiFi.localIP(), mask = WiFi.subnetMask();
+    IPAddress bcast(ip[0] | ~mask[0] & 0xFF, ip[1] | ~mask[1] & 0xFF,
+                    ip[2] | ~mask[2] & 0xFF, ip[3] | ~mask[3] & 0xFF);
+    // Packets of whole lines, up to ~1000 bytes each.
+    unsigned start = 0;
+    while (start < text.length()) {
+        unsigned end = start;
+        while (end < text.length()) {
+            int nl = text.indexOf('\n', end);
+            unsigned next = nl < 0 ? text.length() : (unsigned)nl + 1;
+            if (next - start > 1000 && end > start) break;
+            end = next;
+        }
+        benchUdp.sendPacket((const uint8_t *)text.c_str() + start, end - start, bcast, BENCH_LOG_PORT);
+        start = end;
+    }
+#endif
+}
+
+// Cloud function "bench": "on", "on <minutes>", "off". Returns minutes left (0 = off).
+static int benchCommand(String arg) {
+    arg.trim();
+    arg.toLowerCase();
+    if (arg.startsWith("off")) { benchRequest = 0; benchRequestAt = millis(); return 0; }
+    if (!arg.startsWith("on")) return -1;
+    int minutes = arg.length() > 2 ? arg.substring(2).trim().toInt() : BENCH_DEFAULT_MIN;
+    if (minutes <= 0) minutes = BENCH_DEFAULT_MIN;
+    minutes = min(minutes, BENCH_MAX_MIN);
+    benchRequest = minutes;
+    benchRequestAt = millis();
+    return minutes;
+}
 
 VCNL4010 vcnl;
 MS5803 ms5803(5, 0x76, 4096);   // 5 bar version, address 0x76, max oversampling
@@ -306,9 +394,11 @@ static void takeReading(time_t now) {
         acc.pressure += ms5803.pressureRaw();
         acc.temp += ms5803.temperatureRaw();
     }
-    Serial.printlnf("%s,%u,%u,%ld,%ld", Time.format(now, TIME_FORMAT_ISO8601_FULL).c_str(),
-                    ambient, backscatter, pressureOk ? (long)ms5803.pressureRaw() : 0L,
-                    pressureOk ? (long)ms5803.temperatureRaw() : -9999L);
+    String csv = String::format("%s,%u,%u,%ld,%ld", Time.format(now, TIME_FORMAT_ISO8601_FULL).c_str(),
+                                ambient, backscatter, pressureOk ? (long)ms5803.pressureRaw() : 0L,
+                                pressureOk ? (long)ms5803.temperatureRaw() : -9999L);
+    Serial.println(csv);
+    benchLog.add(csv);
     ambientVar = ambient;
     backscatterVar = backscatter;
     pressurePaVar = pressureOk ? ms5803.pressureRaw() : 0;
@@ -394,8 +484,20 @@ static String nextBatch() {
     return data;
 }
 
-// Connects to the Particle cloud; over cellular only when CELLULAR_ONLY.
+// Connects to the Particle cloud: over Wi-Fi in bench mode, otherwise over cellular
+// only when CELLULAR_ONLY.
 static void connectCloud() {
+#if Wiring_WiFi
+    if (benchActive()) {
+#if Wiring_Cellular
+        Cellular.off();
+#endif
+        WiFi.on();
+        WiFi.prefer();
+        Particle.connect();
+        return;
+    }
+#endif
 #if Wiring_Cellular
     if (CELLULAR_ONLY) {
 #if Wiring_WiFi
@@ -418,11 +520,15 @@ static const char *networkName() {
     return "none";
 }
 
+unsigned long powerCheckedAt = 0;   // 0 = check now (set after every sleep)
+
 static bool onBattery() {
     if (FORCE_BATTERY) return true;
-    static unsigned long last = 0;
     static bool battery = false;
-    if (last == 0 || millis() - last > 5000) {   // checked every loop: read at most every 5 s
+    unsigned long &last = powerCheckedAt;
+    // Checked every loop: read at most every 5 s of awake time, and always after a sleep
+    // (millis() barely advances in sleep, so a cached value could outlive a power change).
+    if (last == 0 || millis() - last > 5000) {
         last = millis();
         ChargerStatus c = readCharger();
         battery = c.ok && !c.powerGood;          // no external power at the charger input
@@ -468,7 +574,7 @@ static void runSend() {
     case CONNECTING:
 #if Wiring_WiFi && Wiring_Cellular
         // Device OS may bring Wi-Fi up by itself while connecting: keep it off.
-        if (CELLULAR_ONLY && WiFi.isOn()) WiFi.off();
+        if (CELLULAR_ONLY && !benchActive() && WiFi.isOn()) WiFi.off();
 #endif
         if (Particle.connected()) {
             connectSeconds = (millis() - stateSince) / 1000;
@@ -540,6 +646,7 @@ void setup() {
     Particle.variable("stored", storedVar);
     Particle.variable("power", powerVar);
     Particle.variable("network", networkVar);
+    Particle.function("bench", benchCommand);
     // Receipts for this device only (webhook responseTopic/errorResponseTopic).
     Particle.subscribe(System.deviceID() + "/hook-", onHookReply);
 
@@ -567,6 +674,44 @@ void setup() {
     Serial.println("time,ambient_light,backscatter,pressure,water_temp");
 }
 
+// Applies bench requests from the cloud function and ends bench mode when it times out.
+static void handleBench() {
+    static bool wasActive = false;
+    static unsigned long since = 0;
+    int req = benchRequest;
+    // Wait 2 s so the function's reply reaches the cloud before the network switches.
+    if (req >= 0 && millis() - benchRequestAt > 2000) {
+        benchRequest = -1;
+        benchUntil = req ? Time.now() + req * 60 : 0;
+        if (req) Log.info("bench mode on for %d min: switching to Wi-Fi", req);
+    }
+    bool active = benchActive();
+    if (active && !wasActive) {
+        // Switch networks: drop the cellular connection, reconnect over Wi-Fi.
+        Particle.disconnect();
+        waitFor(Particle.disconnected, 10000);
+        connectCloud();
+        since = millis();
+    } else if (active && !Particle.connected() && millis() - since > BENCH_WIFI_TIMEOUT_MS) {
+        Log.warn("bench mode: no Wi-Fi cloud connection (no credentials?), back to cellular");
+        benchUntil = 0;
+        active = false;
+    }
+    if (!active && wasActive) {
+        if (benchUntil) Log.info("bench mode timed out");
+        else Log.info("bench mode off");
+        benchUntil = 0;
+        Particle.disconnect();
+        waitFor(Particle.disconnected, 10000);
+#if Wiring_WiFi
+        WiFi.off();
+#endif
+        if (!onBattery()) connectCloud();   // on battery the sleep logic turns the radio off
+    }
+    if (active && Particle.connected()) since = millis();
+    wasActive = active;
+}
+
 void loop() {
     static time_t nextReadAt = 0;
     static unsigned long lastConnectTry = 0;
@@ -590,9 +735,11 @@ void loop() {
     }
 
     runSend();
+    handleBench();
+    sendBenchLog();
 
-    if (!onBattery()) {
-        // External power: stay online.
+    if (!onBattery() || benchActive()) {
+        // External power or bench mode: stay online.
         if (!Particle.connected() && millis() - lastConnectTry > 60000) {
             lastConnectTry = millis();
             connectCloud();
@@ -611,4 +758,5 @@ void loop() {
     SystemSleepConfiguration conf;
     conf.mode(SystemSleepMode::ULTRA_LOW_POWER).duration(std::chrono::seconds(secs));
     System.sleep(conf);
+    powerCheckedAt = 0;   // re-read the power source after waking
 }
