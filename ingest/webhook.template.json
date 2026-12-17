@@ -1,0 +1,15 @@
+{
+  "name": "muon-sensors-to-postgres",
+  "event": "sensors",
+  "url": "__URL__/ingest",
+  "requestType": "POST",
+  "headers": {
+    "Authorization": "Bearer __TOKEN__",
+    "Content-Type": "application/json"
+  },
+  "body": "{\"event\":\"{{{PARTICLE_EVENT_NAME}}}\",\"data\":{{{PARTICLE_EVENT_VALUE}}},\"coreid\":\"{{{PARTICLE_DEVICE_ID}}}\",\"published_at\":\"{{{PARTICLE_PUBLISHED_AT}}}\"}",
+  "responseTopic": "{{PARTICLE_DEVICE_ID}}/hook-response/{{PARTICLE_EVENT_NAME}}",
+  "errorResponseTopic": "{{PARTICLE_DEVICE_ID}}/hook-error/{{PARTICLE_EVENT_NAME}}",
+  "noDefaults": true,
+  "rejectUnauthorized": true
+}

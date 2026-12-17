@@ -1,0 +1,3 @@
+# Particle devices (USB vendor 0x2b04): allow access for the logged-in user.
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="2b04", MODE="0666", TAG+="uaccess"
+KERNEL=="ttyACM*", ATTRS{idVendor}=="2b04", MODE="0666", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"

@@ -1,0 +1,118 @@
+# Wyoming Water Sensing: Particle Muon sensor node
+
+Cellular water-sensing node for the Wyoming Water Sensing project with the Wyoming Game and Fish
+Department. A Particle Muon (M-SoM) reads an optical backscatter/ambient light sensor (VCNL4010,
+turbidity proxy) and a pressure/temperature sensor (MS5803-05BA) every 5 minutes, stores 15-minute
+averages in flash, and sends them over cellular every 6 hours to a database through Particle's cloud.
+The sensor drivers are ported from Ted Langhorst's
+[OpenOBS-328](https://github.com/tedlanghorst/OpenOBS-328).
+
+| Document | Contents |
+|---|---|
+| [docs/porting-from-openobs.md](docs/porting-from-openobs.md) | How the OpenOBS-328 code was adapted to the Muon, and Muon hardware findings |
+| [docs/fleet-data-budget.md](docs/fleet-data-budget.md) | Sampling / send interval trade-offs for 100 boards on Particle's free plan |
+| [docs/ingest-api-spec.md](docs/ingest-api-spec.md) | Contract for the permanent ingest API and database (for WyGISC) |
+| [docs/data-pipeline-plan.md](docs/data-pipeline-plan.md) | Development log of the data pipeline |
+| [firmware/README.md](firmware/README.md) | Firmware files, build and flash |
+
+> **The database, API and dashboard in `ingest/` are for testing only.** They run in Docker on a
+> developer's computer behind an ngrok tunnel. The permanent server is to be built to
+> `docs/ingest-api-spec.md`.
+
+## Repository layout
+
+```
+firmware/   Particle firmware (Device OS 6.4.1, platform msom)
+ingest/     Test server: FastAPI ingest API, Postgres schema, Grafana dashboard (Docker Compose)
+docs/       Design notes and specifications
+setup.sh, env.sh, package.json   Local Particle CLI + Python environment (macOS / Linux)
+udev/       Linux USB rules for Particle devices
+```
+
+## Development environment
+
+Everything is installed locally in this folder; nothing global except Node.js and Python.
+
+## First time on a machine (macOS or Linux)
+
+```sh
+./setup.sh          # installs particle-cli into node_modules, creates .venv (pyserial)
+source ./env.sh     # puts `particle` and the venv on PATH for this shell
+particle login
+```
+
+`node_modules/` and `.venv/` hold OS-specific native binaries, so `setup.sh` marks them
+Dropbox-ignored and each machine builds its own. On Linux it also installs
+`udev/50-particle.rules` (needs sudo once) so the board works without root.
+
+## Everyday commands
+
+| Task | Command |
+|------|---------|
+| List connected boards | `particle usb list` (or `npm run list`) |
+| USB serial log | `particle serial monitor --follow` (or `npm run monitor`) |
+| Cloud-compile firmware | `npm run compile` → `firmware/firmware.bin` |
+| Flash over USB | `npm run flash` |
+| Raw serial from Python | `.venv/bin/python -m serial.tools.miniterm <port> 115200` |
+
+Firmware source is in `firmware/src/`. Platform name for the Muon is `msom`.
+Serial port: macOS `/dev/cu.usbmodem*`, Linux `/dev/ttyACM*`.
+
+Local (offline) compilation needs the Device OS toolchain from the
+Particle Workbench extension in VS Code; the CLI's `compile` uses Particle's cloud compiler.
+
+## Sensors (Qwiic / I2C `Wire`)
+
+| Sensor | Address | Driver |
+|--------|---------|--------|
+| VCNL4010 IR backscatter + ambient light | 0x13 | `firmware/src/VCNL4010.*` (port of Adafruit/OpenOBS, BSD) |
+| MS5803-05BA pressure + temperature | 0x76 | `firmware/src/MS5803.*` (port of OpenOBS, GPL v3) |
+
+Serial CSV: `millis,ambient_light,backscatter,pressure,water_temp`, in the same units as
+OpenOBS: raw counts (65535 = read timed out), pressure in 0.01 mbar (= Pa), water_temp in 0.01 °C.
+Cloud variables (while the board is awake): `particle get <device> pressure_pa | water_temp_c | backscatter | ambient | status`.
+
+The Qwiic port is powered from 3V3_AUX (pin D7). The firmware saves that power setting.
+On a board where it wasn't set, the first boot finds a silent I2C bus and resets itself once to apply it.
+
+## Data pipeline: Particle → Postgres
+
+```
+Muon ──"sensors" event, every 6 h──▶ Particle Cloud ──webhook──▶ ngrok ──▶ FastAPI /ingest ──▶ Postgres
+     ◀──────────── receipt {"ack": newest ts} (webhook response) ─────────────┘
+```
+
+- Firmware (`firmware/src/config.h` sets the timing): one reading every 5 min, 3 averaged into a
+  row every 15 min, sent at 00, 06, 12 and 18 UTC (~1 data operation per send + 1 for the receipt,
+  ~240/month). Set `TEST_MODE 1` for a bench test (20 s readings, 1 min rows, 3 min sends, sleep forced).
+- Every row is written to flash (`RowStore`, 24 bytes per row) and kept until the database confirms it.
+  Failed sends retry after 30 min. The store holds 43,690 rows (1 MB, ~15 months); when full it drops
+  the oldest rows, confirmed ones first.
+- On battery the board sleeps between readings with the radio off and connects only to send.
+  On external power it stays online. Cloud variables: `power`, `network`, `pending`, `stored`, `status`, latest values.
+- Sends over cellular only (`CELLULAR_ONLY` in `config.h`; Wi-Fi is kept off while connecting).
+- Each row also carries board temperature (Muon TMP112A, the stand-in for battery temperature),
+  battery charge % (MAX17043, estimated from cell voltage) and charging state (bq24195), read directly
+  over I2C (Device OS did not report them on this board). Event format v3 sends rows as minutes after
+  the batch start, so a 6 h batch (~984 bytes) is 1 data operation. Battery voltage, power source and
+  battery temperature zone are still stored on the board but no longer sent.
+- The charger's input current limit is raised from its 100 mA default to 500 mA (`CHARGER_INPUT_LIMIT_MA`)
+  for the 5 V 500 mA solar panel.
+- `ingest/`: Postgres 17 + FastAPI + Grafana in Docker (`docker compose up -d` in `ingest/`).
+  Secrets are in `ingest/.env` (generated; not in git, not synced by Dropbox).
+- Tunnel (testing): `ngrok http --url=https://<your-ngrok-domain> 8000`
+- Webhook `muon-sensors-to-postgres` (event `sensors`, replies to
+  `<device>/hook-response/sensors`), created by `ingest/make_webhook.sh <url>`.
+- In Python: `from ingest.readings import load; df = load(hours=24)`
+- Dashboard: Grafana at http://localhost:3000 (local only; viewing needs no login,
+  editing: user `admin`, password `GRAFANA_ADMIN_PASSWORD` in `ingest/.env`).
+  Panels are generated by `ingest/grafana/make_dashboard.py`: edit it, re-run it, then
+  `docker compose restart grafana`. Grafana reads the database through the read-only role `grafana_ro`.
+
+The API must be reachable (Docker + ngrok running) for rows to be confirmed; until then they wait on the board.
+
+## Licenses
+
+`firmware/src/MS5803.*` derive from GPL-3.0 code (OpenOBS-328, Luke Miller's MS5803 library);
+`firmware/src/VCNL4010.*` derive from BSD-licensed Adafruit code. See
+`docs/porting-from-openobs.md` §5.

@@ -1,0 +1,10 @@
+node_modules/
+.venv/
+*.bin
+target/
+.DS_Store
+.env
+ingest/webhook.json
+__pycache__/
+*.pyc
+firmware/target/

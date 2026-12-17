@@ -1,0 +1,27 @@
+{
+  "name": "particle_muon",
+  "version": "1.0.0",
+  "description": "Particle Muon (M-SoM) development environment",
+  "devDependencies": {
+    "particle-cli": "^3.52.6"
+  },
+  "scripts": {
+    "setup": "./setup.sh",
+    "particle": "particle",
+    "list": "particle usb list",
+    "monitor": "particle serial monitor --follow",
+    "login": "particle login",
+    "compile": "particle compile msom firmware --saveTo firmware/firmware.bin",
+    "flash": "particle flash --local firmware/firmware.bin"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "allowScripts": {
+    "usb@2.19.2": true,
+    "@serialport/bindings-cpp@10.7.0": true,
+    "core-js": false
+  },
+  "private": true
+}
