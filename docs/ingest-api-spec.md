@@ -11,11 +11,11 @@ it; everything else is a recommendation.
 ```
 Muon board ──cellular──▶ Particle Device Cloud ──HTTPS POST (webhook)──▶ Ingest API ──▶ Database
      ▲                                                                        │
-     └──────── receipt: {"ack": <newest ts stored>} (webhook response) ───────┘
+     └──────── receipt: {"ack": <ts of last row>} (webhook response) ─────────┘
 ```
 
 1. Every 6 hours each board publishes one or more events named `sensors`, each holding up to
-   ~1000 bytes of rows (see §4).
+   1024 bytes of rows (see §3).
 2. A Particle **webhook** forwards each event to the ingest API as an HTTPS POST.
 3. The API stores the rows and answers with a small JSON receipt.
 4. Particle forwards the receipt back to the board. **The board deletes nothing until it receives

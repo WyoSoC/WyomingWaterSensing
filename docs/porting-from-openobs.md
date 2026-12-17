@@ -70,24 +70,32 @@ over cellular to a database, which drove most of the new code:
 1. **Sampling and averaging.** One reading every 5 minutes; 3 readings are averaged into one row
    every 15 minutes, stamped with the row's start time (UTC). Failed reads are left out of the
    average; a value is null only if all 3 readings failed. Readings happen at fixed clock
-   times (:00, :05, :10, …), so rows from different boards line up.
+   times (:00, :05, :10, …), so rows from different boards line up. The row being averaged is
+   kept in RAM, so a restart loses that one row.
 2. **Flash store with database receipts** (`RowStore`). Each finished row is written to flash
    immediately as a 24-byte record. A row is kept until the database confirms it: the ingest API
-   answers each batch with the newest timestamp it stored, and Particle forwards that answer back
+   answers each batch with the timestamp of its last row, and Particle forwards that answer back
    to the board as a webhook response. Only then is the row marked as delivered. A reset, a power
-   loss or a server outage does not lose data. The store holds 43,690 rows (1 MB, about 15 months
+   loss or a server outage does not lose stored rows. The store holds 43,690 rows (1 MB, about 15 months
    at 4 rows per hour); when full, it drops the oldest rows, confirmed ones first.
-3. **Batched sending.** Rows are packed into events of up to ~1000 bytes (one Particle data
-   operation each) and sent every 6 hours (00, 06, 12, 18 UTC). After a failed send the board
-   retries after 30 minutes. See `fleet-data-budget.md` for why.
+3. **Batched sending.** Consecutive rows are packed into events of up to 1024 bytes (one
+   Particle data operation each), without per-row timestamps, and sent every 6 hours (00, 06, 12,
+   18 UTC). The first event of a send also carries a cellular signal report. After a failed send
+   the board retries after 30 minutes. See `fleet-data-budget.md` and `ingest-api-spec.md`.
 4. **Sleep.** On battery, the board sleeps between readings in `ULTRA_LOW_POWER` mode with the
    radio off and connects only to send. Sensors are re-initialized after every wake, in case they
-   lost power during sleep. (Replaces the OpenOBS `LowPower` library.)
+   lost power during sleep. (Replaces the OpenOBS `LowPower` library.) On external power the
+   board stays awake and online; it re-checks the power source after every wake.
 5. **Cellular only.** The M-SoM has Wi-Fi and cellular. The firmware switches Wi-Fi off and
    prefers cellular. Device OS turned Wi-Fi back on by itself during `Particle.connect()`, so the
-   firmware also keeps it off while connecting.
+   firmware also keeps it off while connecting. The exception is bench mode (item 8).
 6. **Power and health data.** Each row also carries the Muon board temperature (TMP112A), the
    battery charge (MAX17043) and the charging state (bq24195).
+7. **Clock.** OpenOBS used a DS3231 RTC set from the GUI. The Muon's clock is set by the Particle
+   cloud on connect and re-synced once a day by the firmware, which logs each correction.
+8. **Bench mode.** Instead of the OpenOBS USB GUI: a cloud function switches the board to Wi-Fi,
+   keeps it awake and broadcasts its log lines on the local network (`tools/benchlog.py`), for a
+   set time. Firmware updates go over the air.
 
 ## 4. Muon-specific findings
 
@@ -110,10 +118,20 @@ These cost time to discover and are not obvious from the documentation:
   schematic routes it only to the charger's `TS` pin. Firmware can read only a zone
   (normal/cold/hot, `REG09`), and only while external power is present. Board temperature
   (TMP112A) is used as the numeric stand-in.
-- **USB from the development computer did not charge the battery** in our setup: the charger
-  reported no input power (`REG08 = 0x00`) while the board was connected. The solar panel works.
-- **Flashing a sleeping board.** A sleeping board has no USB port. Flash it while on external
-  power (it then stays awake) or right after pressing RESET.
+- **USB power needs USB-C PD at 9 V.** The Muon's STUSB4500 controller only enables USB power
+  after negotiating 9 V. A computer's USB port (or a USB-A cable, or a 5 V-only adapter) gives
+  serial data but no power: the charger reported no input (`REG08 = 0x00`). Power the board from
+  VIN (6–12 V), a solar panel on VIN, or a USB-C PD charger.
+- **Flashing a sleeping board.** A sleeping board has no USB port and is offline. Flash it while
+  on external power (it then stays awake), over the air, or right after pressing RESET.
+- **`millis()` barely advances in ULTRA_LOW_POWER sleep.** Anything timed with `millis()` (a
+  cached power-source check, in our case) can stay stale across many sleep cycles. The firmware
+  re-checks after every wake.
+- **`Particle.timeSyncedLast()` returns a `millis()` value**, not a time. Comparing it with
+  `Time.now()` made a first daily-sync version resync continuously; the firmware tracks its own
+  last-sync time.
+- **Switching networks drops the cloud reply.** Switching from cellular to Wi-Fi inside a cloud
+  function call made the caller time out; the firmware waits 2 s before switching.
 
 ## 5. Licensing
 

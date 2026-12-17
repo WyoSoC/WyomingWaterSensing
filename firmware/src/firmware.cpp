@@ -5,16 +5,20 @@
  * - Takes one reading every READ_EVERY_S (5 min) and averages READS_PER_ROW (3)
  *   of them into a row every 15 min, stamped with the row start time.
  * - Every row is written to flash (RowStore) at once and kept there until the
- *   database confirms it: the ingest API answers each batch with the newest
- *   timestamp it stored, and Particle sends that answer back to this device
+ *   database confirms it: the ingest API answers each batch with the timestamp
+ *   of its last row, and Particle sends that answer back to this device
  *   (webhook response). Unconfirmed rows are sent again at the next attempt.
  * - Sends every SEND_EVERY_S (6 h); after a failure, retries after RETRY_S.
  * - On battery: sleeps (ULTRA_LOW_POWER) between readings with the radio off,
- *   and connects only to send. On USB/VIN power: stays connected, no sleep.
+ *   and connects only to send. On external power (VIN, solar, USB-C PD): stays
+ *   connected, no sleep; the power source is re-checked after every wake.
  *
  * - Each row also records the Muon board temperature (TMP112A) and the battery
  *   (charge %, voltage, charging state, power source), taken when the row closes.
  * - CELLULAR_ONLY: connects over cellular with Wi-Fi switched off.
+ * - Bench mode (cloud function "bench"): Wi-Fi, stays awake, log lines broadcast over UDP.
+ * - Clock: re-synced with the cloud every TIME_SYNC_EVERY_S (1 day), correction logged.
+ * - Charger input limit set to CHARGER_INPUT_LIMIT_MA (bq24195 default is 100 mA).
  *
  * Event "sensors" (format v1, docs/ingest-api-spec.md):
  *   {"v":1,"t0":<ts of first row>,"dt":<row interval s>,["sig":[rsrp_dbm,rsrq_db,access_tech,connect_s],]
@@ -23,7 +27,7 @@
  *   battery_state is a System.batteryState() code. "sig" only in the first event of a send.
  *   Up to 1024 bytes (1 data operation). Battery voltage, power source and battery
  *   temperature zone are kept in flash on the board but not sent.
- * Receipt (webhook response to <deviceID>/hook-response/sensors): {"ack":<newest ts>,...}
+ * Receipt (webhook response to <deviceID>/hook-response/sensors): {"ack":<ts of last row>,...}
  */
 #include "Particle.h"
 #include "config.h"

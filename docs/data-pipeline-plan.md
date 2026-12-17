@@ -88,3 +88,13 @@ Single event format, renumbered v1: {"v":1,"t0","dt","sig","rows":[[ambient,back
 pressure_pa,water_temp_c,board_temp_c,battery_pct,battery_state]]}. Rows carry no time (row i
 at t0 + i*dt; a batch ends at a gap) and no reading count. 24 rows ~880 bytes. The API accepts
 only this format; the test database dropped n_samples, battery_v, power_source and battery_temp.
+
+## Update (2026-12-17, 18:30 UTC)
+- USB-C power: the Muon needs USB-C PD at 9 V; a computer's USB port powers nothing. Board now on
+  9 V at VIN (charging: 1.1 % -> 13.4 % in an hour).
+- Fix: power source re-checked after every wake (a millis()-based cache outlived power changes in
+  sleep, so external power was noticed only after ~20-30 min).
+- Bench mode: cloud function "bench" -> Wi-Fi, awake, logs over UDP (tools/benchlog.py). OTA flashing.
+- Daily clock sync with correction logging (first correction +1 s). A first version resynced
+  continuously for ~8 min (timeSyncedLast() returns millis()); fixed.
+- Restarts lose the 15-minute row being averaged (17:30, 18:00, 18:15 rows missing from flashes).

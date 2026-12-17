@@ -93,10 +93,13 @@ The chosen setting uses about **a quarter of the pool**, leaving room for:
   several tries; each attempt that publishes costs data operations even if the receipt is lost.
 - **Catch-up after outages.** Rows kept on the board are sent in extra events after a server or
   coverage outage (each extra 24 rows = 2 data operations).
-- **Remote checks.** Reading a cloud variable (`status`, `power`, `pending`, …) from the console
-  or CLI costs 1 data operation each. These only answer while a board is awake, and boards on
-  battery are awake only a few seconds every 6 hours.
-- **Firmware updates** (OTA) are free of data operations, but they use cellular data.
+- **Remote checks.** Reading a cloud variable (`status`, `power`, `pending`, …) or calling the
+  `bench` function from the console or CLI costs 1 data operation each. These only answer while a
+  board is online: always on external power, only a few seconds every 6 hours on battery.
+  The daily clock sync is a Particle system message; we believe it is not counted, but have not
+  verified it in the usage figures.
+- **Firmware updates** (OTA, ~40 KB) are free of data operations, but use cellular data unless
+  the board is in bench mode on Wi-Fi.
 
 ## 5. Cellular data
 
@@ -114,6 +117,9 @@ This fits, but with less headroom than data operations. **Check it after the fir
 field deployment with the Particle API (`GET /v1/products/<product>/sims/<iccid>/data_usage`) or
 the console's SIM view, and scale to the fleet size. If cellular data turns out tight, sending
 every 12 h halves the number of sessions (the data operations stay the same).
+
+Boards on external power stay connected continuously; keep-alive traffic then adds to cellular
+data (not measured). Bench mode uses Wi-Fi and no cellular data.
 
 ## 6. The board's own limits
 
