@@ -9,9 +9,10 @@
  *   of its last row, and Particle sends that answer back to this device
  *   (webhook response). Unconfirmed rows are sent again at the next attempt.
  * - Sends every SEND_EVERY_S (6 h); after a failure, retries after RETRY_S.
- * - On battery: sleeps (ULTRA_LOW_POWER) between readings with the radio off,
- *   and connects only to send. On external power (VIN, solar, USB-C PD): stays
- *   connected, no sleep; the power source is re-checked after every wake.
+ * - Sleeps (ULTRA_LOW_POWER) between readings with the radio off and connects only
+ *   to send, on battery and on external power (VIN, solar, USB-C PD) alike. Stays
+ *   awake and online only in bench mode or while a computer has the USB serial port
+ *   open (open the serial monitor, then press RESET).
  *
  * - Each row also records the Muon board temperature (TMP112A) and the battery
  *   (charge %, voltage, charging state, power source), taken when the row closes.
@@ -571,6 +572,12 @@ static void radioOff() {
 #endif
 }
 
+// Stay awake and online only in bench mode or while a computer has the USB serial port
+// open (development). Otherwise sleep between readings and connect only to send, on
+// battery and on external power (solar, VIN) alike: this saves the battery and keeps
+// cellular data to the sends.
+static bool stayAwake() { return benchActive() || Serial.isConnected(); }
+
 static time_t nextBoundary(time_t now, int every) { return (now / every + 1) * every; }
 
 // ---- clock --------------------------------------------------------------------
@@ -618,7 +625,7 @@ static void endSend(bool ok) {
         waitFor(Particle.syncTimeDone, 10000);
         maintainTimeSync();
     }
-    if (onBattery() && !benchActive()) radioOff();
+    if (!stayAwake()) radioOff();
 }
 
 static void runSend() {
@@ -767,7 +774,7 @@ static void handleBench() {
 #if Wiring_WiFi
         WiFi.off();
 #endif
-        if (!onBattery()) connectCloud();   // on battery the sleep logic turns the radio off
+        if (stayAwake()) connectCloud();    // otherwise the sleep logic turns the radio off
     }
     if (active && Particle.connected()) since = millis();
     wasActive = active;
@@ -800,8 +807,8 @@ void loop() {
     handleBench();
     sendBenchLog();
 
-    if (!onBattery() || benchActive()) {
-        // External power or bench mode: stay online.
+    if (stayAwake()) {
+        // Bench mode or USB serial open: stay online.
         if (!Particle.connected() && millis() - lastConnectTry > 60000) {
             lastConnectTry = millis();
             connectCloud();
@@ -809,7 +816,7 @@ void loop() {
         return;
     }
 
-    // Battery: sleep until the next reading or send, with the radio off.
+    // Sleep until the next reading or send, with the radio off (any power source).
     if (sendState != IDLE) return;
     time_t wake = nextReadAt;
     if (nextSendAt && nextSendAt < wake && store.pending()) wake = nextSendAt;

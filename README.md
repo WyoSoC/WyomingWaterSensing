@@ -54,7 +54,7 @@ Dropbox-ignored and each machine builds its own. On Linux it also installs
 | USB serial log | `particle serial monitor --follow` (or `npm run monitor`) |
 | Cloud-compile firmware | `npm run compile` → `firmware/firmware.bin` |
 | Flash over USB | `npm run flash` |
-| Flash over the air (board online) | `particle flash <device> firmware/firmware.bin` |
+| Flash over the air (board online: after RESET or in bench mode) | `particle flash <device> firmware/firmware.bin` |
 | Raw serial from Python | `.venv/bin/python -m serial.tools.miniterm <port> 115200` |
 
 Firmware source is in `firmware/src/`. Platform name for the Muon is `msom`.
@@ -79,7 +79,8 @@ particle flash <device> firmware/firmware.bin   # over the air, any time the boa
 In bench mode the board uses Wi-Fi (credentials from setup) instead of cellular, stays awake, and
 broadcasts its log lines and readings on UDP port 5140. It switches itself off after the set
 time, after a reset, or if it cannot connect over Wi-Fi within 2 minutes. The command only reaches
-the board while it is online: always on external power, only during the 6-hourly sends on battery.
+the board while it is online: right after a RESET, during the 6-hourly sends, or while a computer
+has its USB serial port open.
 Each call costs 1 data operation; over-the-air updates cost none.
 
 ## Sensors (Qwiic / I2C `Wire`)
@@ -114,9 +115,11 @@ Muon ──"sensors" event, every 6 h──▶ Particle Cloud ──webhook─�
 - Every row is written to flash (`RowStore`, 24 bytes per row) and kept until the database confirms it.
   Failed sends retry after 30 min. The store holds 43,690 rows (1 MB, ~15 months); when full it drops
   the oldest rows, confirmed ones first.
-- On battery the board sleeps between readings with the radio off and connects only to send.
-  On external power (VIN, solar, USB-C PD) it stays awake and online; after power is connected it
-  notices at its next wake-up, within 5 minutes (press RESET to make it immediate).
+- The board sleeps between readings with the radio off and connects only to send, on battery and
+  on external power (VIN, solar, USB-C PD) alike: this saves the battery and keeps cellular data
+  to the sends. It stays awake and online only in bench mode or while a computer has its USB
+  serial port open. To reach a sleeping board sooner than the next send, press RESET: it connects
+  at startup (and stays awake if a serial monitor is open).
 - A restart (RESET, firmware update, power loss) loses the 15-minute row being averaged at that
   moment; stored rows are kept.
 - Sends over cellular only (`CELLULAR_ONLY` in `config.h`; Wi-Fi is kept off while connecting),
@@ -132,6 +135,8 @@ Muon ──"sensors" event, every 6 h──▶ Particle Cloud ──webhook─�
   (`TIME_SYNC_EVERY_S`), also while it stays connected on external power. Each sync logs its
   correction ("clock synced, corrected by +1 s"). A complete power loss loses the time until the
   board reaches the cloud again.
+- `power` cloud variable / dashboard: `external` when the charger sees input power (checked
+  after every wake).
 - Charger (bq24195) settings, kept by the firmware: input limit 500 mA for the 5 V 500 mA solar
   panel (`CHARGER_INPUT_LIMIT_MA`; default 100 mA), and charge current 1536 mA, ~0.5C for the
   3100 mAh 18650 cell (`CHARGE_CURRENT_MA`; default 2048 mA). Below 10 °C board temperature

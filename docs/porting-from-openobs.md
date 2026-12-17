@@ -82,10 +82,11 @@ over cellular to a database, which drove most of the new code:
    Particle data operation each), without per-row timestamps, and sent every 6 hours (00, 06, 12,
    18 UTC). The first event of a send also carries a cellular signal report. After a failed send
    the board retries after 30 minutes. See `fleet-data-budget.md` and `ingest-api-spec.md`.
-4. **Sleep.** On battery, the board sleeps between readings in `ULTRA_LOW_POWER` mode with the
-   radio off and connects only to send. Sensors are re-initialized after every wake, in case they
-   lost power during sleep. (Replaces the OpenOBS `LowPower` library.) On external power the
-   board stays awake and online; it re-checks the power source after every wake.
+4. **Sleep.** The board sleeps between readings in `ULTRA_LOW_POWER` mode with the radio off
+   and connects only to send, on battery and on solar/external power alike (staying connected
+   on solar used most of the panel's output and would add keep-alive cellular data). Sensors are re-initialized after every wake, in case they
+   lost power during sleep. (Replaces the OpenOBS `LowPower` library.) It stays awake only
+   in bench mode or while a computer has the USB serial port open.
 5. **Cellular only.** The M-SoM has Wi-Fi and cellular. The firmware switches Wi-Fi off and
    prefers cellular. Device OS turned Wi-Fi back on by itself during `Particle.connect()`, so the
    firmware also keeps it off while connecting. The exception is bench mode (item 8).
@@ -128,8 +129,8 @@ These cost time to discover and are not obvious from the documentation:
   after negotiating 9 V. A computer's USB port (or a USB-A cable, or a 5 V-only adapter) gives
   serial data but no power: the charger reported no input (`REG08 = 0x00`). Power the board from
   VIN (6–12 V), a solar panel on VIN, or a USB-C PD charger.
-- **Flashing a sleeping board.** A sleeping board has no USB port and is offline. Flash it while
-  on external power (it then stays awake), over the air, or right after pressing RESET.
+- **Flashing a sleeping board.** A sleeping board has no USB port and is offline. Press RESET
+  and flash it (over USB or over the air) while it connects, or switch on bench mode then.
 - **`millis()` barely advances in ULTRA_LOW_POWER sleep.** Anything timed with `millis()` (a
   cached power-source check, in our case) can stay stale across many sleep cycles. The firmware
   re-checks after every wake.

@@ -95,7 +95,7 @@ The chosen setting uses about **a quarter of the pool**, leaving room for:
   coverage outage (each extra 24 rows = 2 data operations).
 - **Remote checks.** Reading a cloud variable (`status`, `power`, `pending`, …) or calling the
   `bench` function from the console or CLI costs 1 data operation each. These only answer while a
-  board is online: always on external power, only a few seconds every 6 hours on battery.
+  board is online: a few seconds every 6 hours, after a RESET, or in bench mode.
   The daily clock sync is a Particle system message; we believe it is not counted, but have not
   verified it in the usage figures.
 - **Firmware updates** (OTA, ~40 KB) are free of data operations, but use cellular data unless
@@ -118,8 +118,10 @@ field deployment with the Particle API (`GET /v1/products/<product>/sims/<iccid>
 the console's SIM view, and scale to the fleet size. If cellular data turns out tight, sending
 every 12 h halves the number of sessions (the data operations stay the same).
 
-Boards on external power stay connected continuously; keep-alive traffic then adds to cellular
-data (not measured). Bench mode uses Wi-Fi and no cellular data.
+Boards sleep between sends on every power source, solar included: a board that stayed connected
+would add keep-alive traffic (~every 20-25 min) and reconnections, estimated ~1 MB per board per
+month, which for 100 boards could exceed the pool by itself. Bench mode uses Wi-Fi and no
+cellular data. Firmware updates over cellular are ~40 KB per board (~4 MB per fleet-wide update).
 
 ## 6. The board's own limits
 

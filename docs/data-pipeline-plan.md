@@ -105,3 +105,8 @@ only this format; the test database dropped n_samples, battery_v, power_source a
 - Dashboard: status tile row (battery, charging, board temp, RSRP, RSRQ), battery charge colored
   by power source, cold bands on board temperature, labeled charging-state colors, signal split
   into RSRP and RSRQ charts with threshold lines.
+
+## Update (2026-12-17, 19:00 UTC)
+Sleep on every power source (solar/VIN too); awake only in bench mode or with USB serial open.
+Verified: after an OTA flash on 9 V VIN the board sent its backlog (signal -82 dBm / -11 dB, 5 s)
+and stopped answering cloud requests (asleep).
