@@ -98,3 +98,10 @@ only this format; the test database dropped n_samples, battery_v, power_source a
 - Daily clock sync with correction logging (first correction +1 s). A first version resynced
   continuously for ~8 min (timeSyncedLast() returns millis()); fixed.
 - Restarts lose the 15-minute row being averaged (17:30, 18:00, 18:15 rows missing from flashes).
+
+## Update (2026-12-17, 19:00 UTC)
+- Charge current 1536 mA (~0.5C, 3100 mAh 18650), 20 % below 10 C board temperature. Verified
+  REG02 = 0x40 at 25.9 C. Battery 27.8 % / 3.90 V at 18:45 on 9 V VIN.
+- Dashboard: status tile row (battery, charging, board temp, RSRP, RSRQ), battery charge colored
+  by power source, cold bands on board temperature, labeled charging-state colors, signal split
+  into RSRP and RSRQ charts with threshold lines.

@@ -33,6 +33,14 @@ const int TIME_SYNC_EVERY_S = 24 * 3600;
 // Charger input current limit (bq24195 IINLIM): matches the 5 V 500 mA solar panel.
 // Allowed: 100, 150, 500, 900, 1200, 1500, 2000, 3000 mA.
 const uint16_t CHARGER_INPUT_LIMIT_MA = 500;
+// Battery: 3100 mAh 18650 Li-ion (11.47 Wh) with 10K NTC on the 3-pin connector.
+// Charge current (bq24195 ICHG, 512-4544 mA in 64 mA steps): ~0.5C. Factory default is 2048 mA.
+const uint16_t CHARGE_CURRENT_MA = 1536;
+// Cold: the charger itself stops charging below ~0 C (battery NTC). Between 0 and ~10 C
+// Li-ion cells need a lower current: below COLD_CHARGE_BELOW_C (board temperature, as a
+// stand-in for the battery) charge at 20 % of CHARGE_CURRENT_MA (~0.1C); back to full
+// current above COLD_CHARGE_BELOW_C + 2.
+const float COLD_CHARGE_BELOW_C = 10.0;
 const unsigned MAX_EVENT_BYTES = 1024;            // 1 Particle data operation per event (capped at Particle.maxEventDataSize())
 const unsigned long CONNECT_TIMEOUT_MS = 5 * 60 * 1000;
 const unsigned long ACK_TIMEOUT_MS = 30 * 1000;   // wait for the database receipt

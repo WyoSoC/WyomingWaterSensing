@@ -75,15 +75,15 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#0aac23",
                 "value": null
               },
               {
-                "color": "orange",
+                "color": "#fbb315",
                 "value": 23400.0
               },
               {
-                "color": "red",
+                "color": "#dc3c3d",
                 "value": 45000.0
               }
             ]
@@ -106,7 +106,7 @@
         "graphMode": "none",
         "textMode": "value"
       },
-      "description": "Time since the newest data arrived. The board sends every 6 h (00, 06, 12, 18 UTC), so up to ~6 h is normal."
+      "description": "Time since the newest data arrived. The board sends every 6 h (00, 06, 12, 18 UTC), so up to ~6 h is normal; orange = one send missed, red = two."
     },
     {
       "id": 2,
@@ -143,7 +143,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "#338ced",
                 "value": null
               }
             ]
@@ -202,7 +202,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "#338ced",
                 "value": null
               }
             ]
@@ -261,7 +261,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "#338ced",
                 "value": null
               }
             ]
@@ -320,7 +320,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "#338ced",
                 "value": null
               }
             ]
@@ -346,6 +346,368 @@
     },
     {
       "id": 6,
+      "type": "stat",
+      "title": "Battery",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sensors-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sensors-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT battery_pct AS \"pct\" FROM readings WHERE device_id IN ($device) AND battery_pct IS NOT NULL ORDER BY ts DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#dc3c3d",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 15
+              },
+              {
+                "color": "#0aac23",
+                "value": 30
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "Fuel gauge state of charge. Red below 15 %, orange below 30 %."
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Charging",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sensors-pg"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 4,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sensors-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT battery_state AS state FROM readings WHERE device_id IN ($device) AND battery_state IS NOT NULL ORDER BY ts DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "charging": {
+                  "text": "Charging",
+                  "color": "#0aac23",
+                  "index": 0
+                },
+                "charged": {
+                  "text": "Full",
+                  "color": "#338ced",
+                  "index": 1
+                },
+                "not_charging": {
+                  "text": "External power, not charging",
+                  "color": "#8e8e8e",
+                  "index": 2
+                },
+                "discharging": {
+                  "text": "On battery",
+                  "color": "#fbb315",
+                  "index": 3
+                },
+                "fault": {
+                  "text": "Charger fault",
+                  "color": "#dc3c3d",
+                  "index": 4
+                },
+                "disconnected": {
+                  "text": "No battery",
+                  "color": "#dc3c3d",
+                  "index": 5
+                },
+                "unknown": {
+                  "text": "Unknown",
+                  "color": "#5a5a5a",
+                  "index": 6
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "Charger state when the newest row closed."
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Board temperature",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sensors-pg"
+      },
+      "gridPos": {
+        "x": 9,
+        "y": 4,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sensors-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT board_temp_c AS \"degC\" FROM readings WHERE device_id IN ($device) AND board_temp_c IS NOT NULL ORDER BY ts DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#338ced",
+                "value": null
+              },
+              {
+                "color": "#8ab8ff",
+                "value": 0
+              },
+              {
+                "color": "#8e8e8e",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "Stand-in for battery temperature. Below 10 C the firmware charges at 20 % current; below ~0 C the charger stops charging."
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Signal strength",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sensors-pg"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 4,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sensors-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT rsrp_dbm AS rsrp FROM network_reports WHERE device_id IN ($device) ORDER BY reported_at DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dBm",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#dc3c3d",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": -110
+              },
+              {
+                "color": "#0aac23",
+                "value": -90
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "LTE RSRP at the last send. Green above -90 dBm, orange -90 to -110, red below -110."
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Signal quality",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sensors-pg"
+      },
+      "gridPos": {
+        "x": 19,
+        "y": 4,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sensors-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT rsrq_db AS rsrq FROM network_reports WHERE device_id IN ($device) ORDER BY reported_at DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dB",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#dc3c3d",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": -15
+              },
+              {
+                "color": "#0aac23",
+                "value": -10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "LTE RSRQ at the last send. Green above -10 dB, orange -10 to -15, red below -15."
+    },
+    {
+      "id": 11,
       "type": "timeseries",
       "title": "Pressure",
       "datasource": {
@@ -354,7 +716,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 8,
         "w": 12,
         "h": 9
       },
@@ -399,7 +761,7 @@
       "description": "MS5803-05BA absolute pressure, 15 min rows (average of 3 readings). Gaps = missing data."
     },
     {
-      "id": 7,
+      "id": 12,
       "type": "timeseries",
       "title": "Water temperature",
       "datasource": {
@@ -408,7 +770,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 4,
+        "y": 8,
         "w": 12,
         "h": 9
       },
@@ -453,7 +815,7 @@
       "description": "MS5803 temperature, 15 min rows."
     },
     {
-      "id": 8,
+      "id": 13,
       "type": "timeseries",
       "title": "Backscatter (IR proximity)",
       "datasource": {
@@ -462,7 +824,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 17,
         "w": 12,
         "h": 9
       },
@@ -506,7 +868,7 @@
       "description": "VCNL4010 raw counts, 15 min rows. LED current 50 mA."
     },
     {
-      "id": 9,
+      "id": 14,
       "type": "timeseries",
       "title": "Ambient light",
       "datasource": {
@@ -515,7 +877,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 17,
         "w": 12,
         "h": 9
       },
@@ -559,7 +921,7 @@
       "description": "VCNL4010 raw counts, 15 min rows."
     },
     {
-      "id": 10,
+      "id": 15,
       "type": "timeseries",
       "title": "Battery charge",
       "datasource": {
@@ -568,7 +930,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 26,
         "w": 12,
         "h": 8
       },
@@ -582,7 +944,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT ts AS time, device_id AS metric, battery_pct AS value FROM readings WHERE $__timeFilter(ts) AND device_id IN ($device) ORDER BY ts"
+          "rawSql": "SELECT ts AS time, device_id || CASE WHEN battery_state = 'discharging' THEN ' on battery' ELSE ' external power' END AS metric, battery_pct AS value FROM readings WHERE $__timeFilter(ts) AND device_id IN ($device) AND battery_pct IS NOT NULL ORDER BY ts"
         }
       ],
       "fieldConfig": {
@@ -594,10 +956,44 @@
             "spanNulls": false,
             "lineWidth": 2,
             "fillOpacity": 8,
-            "showPoints": "never"
-          }
+            "showPoints": "always",
+            "pointSize": 4
+          },
+          "min": 0,
+          "max": 100
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* on battery$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#fbb315"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* external power$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0aac23"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -610,10 +1006,10 @@
           "sort": "none"
         }
       },
-      "description": "MAX17043 fuel gauge state of charge (estimated from the cell voltage)."
+      "description": "Fuel gauge state of charge (estimated from the cell voltage). Green = external power (charging, full or held), amber = running on battery."
     },
     {
-      "id": 11,
+      "id": 16,
       "type": "timeseries",
       "title": "Board temperature",
       "datasource": {
@@ -622,7 +1018,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 22,
+        "y": 26,
         "w": 12,
         "h": 8
       },
@@ -642,13 +1038,37 @@
       "fieldConfig": {
         "defaults": {
           "unit": "celsius",
-          "decimals": 2,
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#338ced",
+                "value": null
+              },
+              {
+                "color": "#8ab8ff",
+                "value": 0
+              },
+              {
+                "color": "transparent",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
           "custom": {
             "insertNulls": 1200000,
             "spanNulls": false,
             "lineWidth": 2,
             "fillOpacity": 8,
-            "showPoints": "never"
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "line+area"
+            }
           }
         },
         "overrides": []
@@ -664,10 +1084,10 @@
           "sort": "none"
         }
       },
-      "description": "Muon TMP112A on-board sensor: the stand-in for battery temperature (the battery thermistor is wired only to the charger)."
+      "description": "Muon TMP112A, the stand-in for battery temperature. Shaded: below 10 C charging at 20 % current; darker below 0 C, where the charger stops charging."
     },
     {
-      "id": 12,
+      "id": 17,
       "type": "state-timeline",
       "title": "Charging state",
       "datasource": {
@@ -676,9 +1096,9 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 34,
         "w": 24,
-        "h": 5
+        "h": 4
       },
       "targets": [
         {
@@ -694,7 +1114,50 @@
         }
       ],
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "charging": {
+                  "text": "Charging",
+                  "color": "#0aac23",
+                  "index": 0
+                },
+                "charged": {
+                  "text": "Full",
+                  "color": "#338ced",
+                  "index": 1
+                },
+                "not_charging": {
+                  "text": "External power, not charging",
+                  "color": "#8e8e8e",
+                  "index": 2
+                },
+                "discharging": {
+                  "text": "On battery",
+                  "color": "#fbb315",
+                  "index": 3
+                },
+                "fault": {
+                  "text": "Charger fault",
+                  "color": "#dc3c3d",
+                  "index": 4
+                },
+                "disconnected": {
+                  "text": "No battery",
+                  "color": "#dc3c3d",
+                  "index": 5
+                },
+                "unknown": {
+                  "text": "Unknown",
+                  "color": "#5a5a5a",
+                  "index": 6
+                }
+              }
+            }
+          ]
+        },
         "overrides": []
       },
       "options": {
@@ -702,23 +1165,25 @@
         "mergeValues": true,
         "rowHeight": 0.8,
         "legend": {
-          "showLegend": false
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
         }
       },
-      "description": "charging / charged / not_charging = external power present; discharging = running on battery."
+      "description": "Green charging, blue full, gray external power but not charging (full or too cold), amber on battery, red fault / no battery."
     },
     {
-      "id": 13,
+      "id": 18,
       "type": "timeseries",
-      "title": "Cellular signal strength (RSRP) and quality (RSRQ)",
+      "title": "Signal strength (RSRP)",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "sensors-pg"
       },
       "gridPos": {
         "x": 0,
-        "y": 35,
-        "w": 16,
+        "y": 38,
+        "w": 9,
         "h": 8
       },
       "targets": [
@@ -731,27 +1196,140 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT reported_at AS time, rsrp_dbm AS \"strength RSRP (dBm)\", rsrq_db AS \"quality RSRQ (dB)\" FROM network_reports WHERE $__timeFilter(reported_at) AND device_id IN ($device) ORDER BY 1"
+          "rawSql": "SELECT reported_at AS time, device_id AS metric, rsrp_dbm AS value FROM network_reports WHERE $__timeFilter(reported_at) AND device_id IN ($device) ORDER BY 1"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "dBm",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#dc3c3d",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": -110
+              },
+              {
+                "color": "#0aac23",
+                "value": -90
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
           "custom": {
             "drawStyle": "line",
+            "lineWidth": 2,
             "showPoints": "always",
-            "pointSize": 6,
+            "pointSize": 8,
             "spanNulls": false,
-            "insertNulls": 46800000
+            "insertNulls": 46800000,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
           }
         },
         "overrides": []
       },
-      "options": {},
-      "description": "Measured right after connecting, once per send. RSRP: above -90 good, below -110 weak. RSRQ: above -10 good, below -15 poor."
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "description": "Measured right after connecting, once per send. Dashed lines: -90 dBm (good above), -110 dBm (weak below)."
     },
     {
-      "id": 14,
+      "id": 19,
+      "type": "timeseries",
+      "title": "Signal quality (RSRQ)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sensors-pg"
+      },
+      "gridPos": {
+        "x": 9,
+        "y": 38,
+        "w": 9,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sensors-pg"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT reported_at AS time, device_id AS metric, rsrq_db AS value FROM network_reports WHERE $__timeFilter(reported_at) AND device_id IN ($device) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dB",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#dc3c3d",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": -15
+              },
+              {
+                "color": "#0aac23",
+                "value": -10
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "showPoints": "always",
+            "pointSize": 8,
+            "spanNulls": false,
+            "insertNulls": 46800000,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "description": "Once per send. Dashed lines: -10 dB (good above), -15 dB (poor below)."
+    },
+    {
+      "id": 20,
       "type": "timeseries",
       "title": "Time to connect",
       "datasource": {
@@ -759,9 +1337,9 @@
         "uid": "sensors-pg"
       },
       "gridPos": {
-        "x": 16,
-        "y": 35,
-        "w": 8,
+        "x": 18,
+        "y": 38,
+        "w": 6,
         "h": 8
       },
       "targets": [
@@ -774,23 +1352,50 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT reported_at AS time, connect_s AS \"seconds\" FROM network_reports WHERE $__timeFilter(reported_at) AND device_id IN ($device) ORDER BY 1"
+          "rawSql": "SELECT reported_at AS time, device_id AS metric, connect_s AS value FROM network_reports WHERE $__timeFilter(reported_at) AND device_id IN ($device) ORDER BY 1"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#338ced",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
           "custom": {
             "drawStyle": "line",
+            "lineWidth": 2,
             "showPoints": "always",
-            "pointSize": 6,
+            "pointSize": 8,
             "spanNulls": false,
-            "insertNulls": 46800000
+            "insertNulls": 46800000,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
           }
         },
         "overrides": []
       },
-      "options": {},
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
       "description": "Seconds from starting the cellular connection to being connected to the Particle cloud. 0 = the board was already connected (on external power)."
     }
   ]

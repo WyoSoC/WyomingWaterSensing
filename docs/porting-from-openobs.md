@@ -114,6 +114,12 @@ These cost time to discover and are not obvious from the documentation:
   watchdog restores that default unless the watchdog is fed. With a 5 V 500 mA solar panel this
   used only a fifth of the panel. The firmware turns the watchdog off and sets the limit to
   `CHARGER_INPUT_LIMIT_MA` (500 mA), checking it at every reading.
+- **Charge current and cold.** The bq24195 runs the CC/CV profile on its own (pre-charge 256 mA
+  below 3.0 V, constant current, 4.208 V constant voltage, stop at 256 mA, 8 h safety timer,
+  charging suspended when the battery NTC reads cold or hot), but its default charge current is
+  2048 mA. For the 3100 mAh 18650 cell the firmware sets 1536 mA (~0.5C) and, below 10 °C board
+  temperature, 20 % of that (~0.1C), because Li-ion cells need reduced current between 0 and
+  ~10 °C. The chip has no setting for that range on its own.
 - **Battery temperature.** The Muon's 3-pin battery connector has a 10K NTC thermistor, but the
   schematic routes it only to the charger's `TS` pin. Firmware can read only a zone
   (normal/cold/hot, `REG09`), and only while external power is present. Board temperature

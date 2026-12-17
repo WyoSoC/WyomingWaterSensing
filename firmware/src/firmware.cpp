@@ -18,7 +18,8 @@
  * - CELLULAR_ONLY: connects over cellular with Wi-Fi switched off.
  * - Bench mode (cloud function "bench"): Wi-Fi, stays awake, log lines broadcast over UDP.
  * - Clock: re-synced with the cloud every TIME_SYNC_EVERY_S (1 day), correction logged.
- * - Charger input limit set to CHARGER_INPUT_LIMIT_MA (bq24195 default is 100 mA).
+ * - Charger: input limit CHARGER_INPUT_LIMIT_MA (bq24195 default 100 mA), charge current
+ *   CHARGE_CURRENT_MA (default 2048 mA), 20 % of it below COLD_CHARGE_BELOW_C.
  *
  * Event "sensors" (format v1, docs/ingest-api-spec.md):
  *   {"v":1,"t0":<ts of first row>,"dt":<row interval s>,["sig":[rsrp_dbm,rsrq_db,access_tech,connect_s],]
@@ -235,12 +236,30 @@ static uint8_t inputLimitCode() {
     return code;
 }
 
-// Keeps the charger's input current limit at CHARGER_INPUT_LIMIT_MA. Its factory
-// default is 100 mA, and its I2C watchdog (40 s) puts the default back unless the
-// watchdog is fed, so the watchdog is turned off. Checked at every reading, in case
-// the charger resets (e.g. after losing all power).
+// Keeps the charger's settings (checked at every reading, in case the charger resets,
+// e.g. after losing all power):
+// - input current limit CHARGER_INPUT_LIMIT_MA (factory default 100 mA);
+// - charge current CHARGE_CURRENT_MA, cut to 20 % when cold (see config.h);
+// - I2C watchdog off: it puts the factory defaults back unless it is fed.
+bool coldCharge = true;   // start reduced until the first temperature reading
+
 static void configureCharger() {
-    uint8_t r5, r0;
+    uint8_t r5, r0, r2;
+    int16_t centiC;
+    if (readBoardTemp(centiC)) {
+        float t = centiC / 100.0f;
+        bool cold = coldCharge ? t < COLD_CHARGE_BELOW_C + 2.0f : t < COLD_CHARGE_BELOW_C;
+        if (cold != coldCharge) Log.info("board %.1f C: %s charge current", t, cold ? "cold, reduced" : "full");
+        coldCharge = cold;
+    }   // no reading: keep the previous choice
+    uint8_t ichg = (uint8_t)((constrain(CHARGE_CURRENT_MA, 512, 4544) - 512) / 64);
+    uint8_t want2 = (uint8_t)(ichg << 2) | (coldCharge ? 0x01 : 0x00);   // FORCE_20PCT = bit 0
+    if (i2cRead(0x6B, 0x02, &r2, 1) && (r2 & 0xFD) != want2) {           // keep BCOLD (bit 1)
+        uint8_t v = (r2 & 0x02) | want2;
+        i2cWrite(0x6B, 0x02, v);
+        Log.info("charge current set to %u mA%s (REG02 %02X -> %02X)",
+                 coldCharge ? CHARGE_CURRENT_MA / 5 : CHARGE_CURRENT_MA, coldCharge ? " (cold)" : "", r2, v);
+    }
     if (i2cRead(0x6B, 0x05, &r5, 1) && (r5 & 0x30)) {
         i2cWrite(0x6B, 0x05, r5 & ~0x30);                  // WATCHDOG bits 5:4 = 00: off
         Log.info("charger watchdog turned off (REG05 %02X -> %02X)", r5, r5 & ~0x30);
