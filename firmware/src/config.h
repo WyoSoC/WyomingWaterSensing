@@ -24,7 +24,7 @@ const bool CELLULAR_ONLY = true;
 // Charger input current limit (bq24195 IINLIM): matches the 5 V 500 mA solar panel.
 // Allowed: 100, 150, 500, 900, 1200, 1500, 2000, 3000 mA.
 const uint16_t CHARGER_INPUT_LIMIT_MA = 500;
-const unsigned MAX_EVENT_BYTES = 1000;            // 1 Particle data operation per event
+const unsigned MAX_EVENT_BYTES = 1024;            // 1 Particle data operation per event (capped at Particle.maxEventDataSize())
 const unsigned long CONNECT_TIMEOUT_MS = 5 * 60 * 1000;
 const unsigned long ACK_TIMEOUT_MS = 30 * 1000;   // wait for the database receipt
 const uint32_t STORE_CAP_RECORDS = 43690;         // 1 MB of flash (24-byte rows): ~15 months

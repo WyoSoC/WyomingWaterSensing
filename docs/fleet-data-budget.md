@@ -46,13 +46,17 @@ The v3 event format sends each row as a JSON array of about 40 bytes, with time 
 the first row of the batch:
 
 ```json
-{"v":3,"t0":1797500700,"rows":[[0,1,28092,78203,17.97,3,18.25,1.6,4],[15,...],...]}
+{"v":3,"t0":1797500700,"sig":[-80,-10,8,6],"rows":[[0,453,9574,78020,15.44,3,19.3,1.6,2],[15,...],...]}
 ```
+
+`sig` (signal strength, quality, network type, seconds to connect) is added once per send, in
+the first event: ~22 bytes. Board temperature is sent with 1 decimal (the sensor's real
+resolution) to keep a 6-hour batch within one event.
 
 | Rows in one send | Event bytes (typical) | Events | Receipts | Data operations |
 |---|---|---|---|---|
 | 12 (3 h of rows) | ~500 | 1 | 1 | 2 |
-| **24 (6 h)** | **~984** | **1** | **1** | **2** |
+| **24 (6 h)** | **~1,000** | **1** | **1** | **2** |
 | 48 (12 h) | ~1,950 | 2 | 2 | 4 |
 | 96 (24 h) | ~3,900 | 4 | 4 | 8 |
 
@@ -61,9 +65,13 @@ send = 2 × events. **6 hours of 15-minute rows is the largest batch that fits i
 which makes it the sweet spot: sending less often does not save data operations, it only adds
 latency.
 
-Worst-case values (all fields at their longest, e.g. negative temperatures and 100 % charge)
-reach about 1,200 bytes for 24 rows. The firmware never builds an event over 1000 bytes: it
-splits the batch instead, so in that case the send costs 4 data operations instead of 2.
+Measured with daytime values (ambient light in the hundreds, backscatter ~9,600, signal report
+included), 24 rows come to about 1,000 bytes; the limit is 1,024 (`Particle.maxEventDataSize()`
+on the M-SoM, and 1 data operation). Worst-case values (all fields at their longest, e.g.
+saturated light readings, negative temperatures and 100 % charge) reach about 1,150 bytes. The
+firmware never builds an event over the limit: it splits the batch instead, so in that case the
+send costs 4 data operations instead of 2. **This is the tightest margin in the design**: adding
+any per-row field will push 6-hour batches into two events.
 
 ## 4. Fleet budget
 

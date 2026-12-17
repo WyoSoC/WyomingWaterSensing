@@ -41,7 +41,7 @@ Content-Type: application/json
 | Idempotent | MUST accept the same rows more than once without duplicating them (the board resends after any lost receipt). Key: `(device_id, ts)`. |
 | Order | Batches may arrive out of order and, after an outage, contain rows days or months old. |
 | Rate | Low: ~4 requests per board per 6 h plus retries. 100 boards ≈ 70 requests/hour on average, bursts at 00/06/12/18 UTC (boards' clocks align sends). |
-| Body size | ≤ ~1.2 KB per request today. Accept at least 16 KB to allow future formats. |
+| Body size | ≤ ~1.2 KB per request today (event data ≤ 1024 bytes). Accept at least 16 KB to allow future formats. |
 
 A health endpoint is recommended for monitoring: `GET /health` → `200 {"ok": true}` when the
 database is reachable.
@@ -108,7 +108,28 @@ store it as SQL NULL. Never treat a missing value as 0.
                                     [15, null, null, 78200, 17.90, 3, null, null, 0]]}
 ```
 
-`t0` (integer, Unix seconds UTC) = timestamp of the batch's first row. Each row has 9 elements:
+`t0` (integer, Unix seconds UTC) = timestamp of the batch's first row.
+
+The **first event of each send** also carries a network report, measured right after the board
+connects:
+
+```json
+{"v": 3, "t0": 1797500700, "sig": [-80, -10, 8, 6], "rows": [...]}
+```
+
+| # | `sig` element | Meaning |
+|---|---|---|
+| 0 | `rsrp_dbm` | Signal strength, LTE RSRP in dBm. Above −90 good, below −110 weak. |
+| 1 | `rsrq_db` | Signal quality, LTE RSRQ in dB. Above −10 good, below −15 poor. |
+| 2 | `access_tech` | Device OS network type code: 6 LTE, 8 LTE Cat-M1, 9 LTE Cat-NB1 (2 GSM, 3 EDGE, 4 UTRAN, 1 Wi-Fi) |
+| 3 | `connect_s` | Seconds from starting the connection to being connected to the Particle cloud (0 = already connected) |
+
+`sig` is optional (absent in later events of the same send, and when the board is not on
+cellular). A malformed `sig` MUST NOT cause the batch to be rejected: ignore it and store the
+rows, otherwise the board resends the batch forever. Time the report with the webhook's
+`published_at`.
+
+Each row has 9 elements:
 
 | # | Field | Type | Unit / meaning |
 |---|---|---|---|
@@ -118,7 +139,7 @@ store it as SQL NULL. Never treat a missing value as 0.
 | 3 | `pressure_pa` | int or null | MS5803-05BA absolute pressure, Pa (= 0.01 mbar). Includes atmospheric pressure. |
 | 4 | `water_temp_c` | number or null | MS5803 temperature, °C, 2 decimals |
 | 5 | `n` | int 0–3 | Number of 5-minute readings averaged into the row. 0 = all failed. |
-| 6 | `board_temp_c` | number or null | Muon board temperature (TMP112A), °C. Stand-in for battery/enclosure temperature. |
+| 6 | `board_temp_c` | number or null | Muon board temperature (TMP112A), °C, 1 decimal (2 in firmware before 2026-12-17 16:20 UTC). Stand-in for battery/enclosure temperature. |
 | 7 | `battery_pct` | number or null | Battery state of charge, %, 1 decimal (MAX17043, estimated from cell voltage) |
 | 8 | `battery_state` | int | Charging state code, see §3.4 |
 
@@ -187,6 +208,17 @@ CREATE TABLE readings (
   PRIMARY KEY (device_id, ts)
 );
 -- insert: ... ON CONFLICT (device_id, ts) DO NOTHING
+
+CREATE TABLE network_reports (             -- one row per send, from "sig"
+  device_id    text        NOT NULL,
+  reported_at  timestamptz NOT NULL,       -- webhook published_at
+  rsrp_dbm     smallint,
+  rsrq_db      smallint,
+  access_tech  text,                       -- LTE Cat-M1, ...
+  connect_s    smallint,
+  received_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (device_id, reported_at)
+);
 ```
 
 Recommendations for the permanent database:
@@ -215,6 +247,8 @@ What the test dashboard (`ingest/grafana/`) shows, as a starting point:
   15-minute gaps in real time: rows arrive up to 6 h after they were measured.
 - Draw lines with gaps for missing rows (break lines when two rows are > 20 min apart) rather than
   interpolating across outages.
+- Cellular health per board from `network_reports`: signal strength and quality per send, and time
+  to connect. Falling RSRP/RSRQ or rising connect times warn of a site problem before sends fail.
 - Battery: `battery_state = discharging` during daylight hours on a solar board means the panel is
   not charging (dirty, shaded or disconnected).
 

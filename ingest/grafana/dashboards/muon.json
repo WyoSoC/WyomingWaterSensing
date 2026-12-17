@@ -759,6 +759,92 @@
         }
       },
       "description": "charging / charged / not_charging = external power present; discharging = running on battery."
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Cellular signal strength (RSRP) and quality (RSRQ)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sensors-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 16,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sensors-pg"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT reported_at AS time, rsrp_dbm AS \"strength RSRP (dBm)\", rsrq_db AS \"quality RSRQ (dB)\" FROM network_reports WHERE $__timeFilter(reported_at) AND device_id IN ($device) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": false,
+            "insertNulls": 46800000
+          }
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Measured right after connecting, once per send. RSRP: above -90 good, below -110 weak. RSRQ: above -10 good, below -15 poor."
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Time to connect",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sensors-pg"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 41,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sensors-pg"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT reported_at AS time, connect_s AS \"seconds\" FROM network_reports WHERE $__timeFilter(reported_at) AND device_id IN ($device) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": false,
+            "insertNulls": 46800000
+          }
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Seconds from starting the cellular connection to being connected to the Particle cloud. 0 = the board was already connected (on external power)."
     }
   ]
 }

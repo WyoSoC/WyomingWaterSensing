@@ -16,10 +16,11 @@
  *   (charge %, voltage, charging state, power source), taken when the row closes.
  * - CELLULAR_ONLY: connects over cellular with Wi-Fi switched off.
  *
- * Event "sensors": {"v":3,"t0":<first row ts>,"rows":[[minutes_after_t0,ambient,backscatter,
+ * Event "sensors": {"v":3,"t0":<first row ts>,["sig":[rsrp_dbm,rsrq_db,access_tech,connect_s],]
+ *   "rows":[[minutes_after_t0,ambient,backscatter,
  *   pressure_pa,water_temp_c,n,board_temp_c,battery_pct,battery_state],...]}
  *   null = no good reading. battery_state is a System.batteryState() code.
- *   Up to ~1000 bytes (1 data operation). Battery voltage, power source and
+ *   Up to 1024 bytes (1 data operation); "sig" only in the first event of a send. Battery voltage, power source and
  *   battery temperature zone are kept in flash on the board but not sent.
  * Receipt (webhook response to <deviceID>/hook-response/sensors): {"ack":<newest ts>,...}
  */
@@ -335,10 +336,29 @@ static void onHookReply(const char *event, const char *data) {
     if (p) gotAck = strtoul(p + 6, nullptr, 10);
 }
 
+// Network report for the first event of a send: [RSRP dBm, RSRQ dB, access technology
+// code, seconds to connect]. Empty when not on cellular.
+String sigJson;
+unsigned connectSeconds = 0;
+
+static String signalJson() {
+#if Wiring_Cellular
+    if (!Cellular.ready()) return "";
+    CellularSignal sig = Cellular.RSSI();
+    return String::format("\"sig\":[%d,%d,%d,%u],", (int)lroundf(sig.getStrengthValue()),
+                          (int)lroundf(sig.getQualityValue()), (int)sig.getAccessTechnology(),
+                          connectSeconds);
+#else
+    return "";
+#endif
+}
+
 // Rows carry their time as minutes after the batch's first row (t0), which keeps
-// a 6 h batch (24 rows) under 1024 bytes = 1 data operation.
+// a 6 h batch (24 rows) within 1024 bytes = 1 data operation.
 static String batchJson(const Record *r, int n) {
-    String s = String::format("{\"v\":3,\"t0\":%lu,\"rows\":[", n ? (unsigned long)r[0].ts : 0UL);
+    String s = String::format("{\"v\":3,\"t0\":%lu,", n ? (unsigned long)r[0].ts : 0UL);
+    s += sigJson;
+    s += "\"rows\":[";
     for (int i = 0; i < n; i++) {
         uint8_t f = r[i].flags;
         if (i) s += ",";
@@ -348,7 +368,7 @@ static String batchJson(const Record *r, int n) {
         s += (f & REC_PRESSURE_OK) ? String::format("%ld,%.2f,", (long)r[i].pressure, r[i].temp / 100.0)
                                    : String("null,null,");
         s += String(r[i].n) + ",";
-        s += (f & REC_BOARD_TEMP_OK) ? String::format("%.2f,", r[i].boardTemp / 100.0) : String("null,");
+        s += (f & REC_BOARD_TEMP_OK) ? String::format("%.1f,", r[i].boardTemp / 100.0) : String("null,");
         s += (f & REC_BATTERY_OK) ? String::format("%.1f,", r[i].battPct10 / 10.0) : String("null,");
         s += String::format("%u]", r[i].battState);
     }
@@ -360,9 +380,10 @@ static String nextBatch() {
     Record recs[40];
     int n = store.read(store.acked(), recs, 40);
     String data;
+    size_t maxBytes = min((size_t)MAX_EVENT_BYTES, (size_t)Particle.maxEventDataSize());
     while (n > 0) {
         data = batchJson(recs, n);
-        if (data.length() <= MAX_EVENT_BYTES) break;
+        if (data.length() <= maxBytes) break;
         n--;
     }
     batchCount = n;
@@ -447,7 +468,10 @@ static void runSend() {
         if (CELLULAR_ONLY && WiFi.isOn()) WiFi.off();
 #endif
         if (Particle.connected()) {
-            Log.info("connected via %s after %lu s", networkName(), (millis() - stateSince) / 1000);
+            connectSeconds = (millis() - stateSince) / 1000;
+            Log.info("connected via %s after %u s", networkName(), connectSeconds);
+            sigJson = signalJson();     // sent once, in the first event of this send
+            if (sigJson.length()) Log.info("signal %s", sigJson.c_str());
             sendState = PUBLISH;
             stateSince = millis();
         } else if (millis() - stateSince > CONNECT_TIMEOUT_MS) {
@@ -464,6 +488,7 @@ static void runSend() {
         gotAck = 0;
         gotError = false;
         Particle.publish("sensors", data, PRIVATE | WITH_ACK);
+        sigJson = "";
         lastPublishMs = millis();
         stateSince = millis();
         sendState = WAIT_ACK;

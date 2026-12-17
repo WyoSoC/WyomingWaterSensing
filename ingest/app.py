@@ -12,6 +12,8 @@ Event data, as published by the firmware:
     v3: {"v": 3, "t0": <ts of first row>, "rows": [[minutes_after_t0, ambient, backscatter,
          pressure_pa, water_temp_c, n, board_temp_c, battery_pct, battery_state], ...]}
         (smaller: battery_v, power_source and battery_temp are no longer sent)
+        The first event of each send also carries "sig": [rsrp_dbm, rsrq_db, access_tech,
+        connect_s], stored in network_reports.
 ts is Unix seconds (UTC). A null value means the sensor had no good reading in that window.
 
 Reply (sent back to the device by Particle as its receipt, only after the commit):
@@ -52,6 +54,7 @@ RowV2Zone = tuple[int, int | None, int | None, int | None, float | None, int,
 class Batch(BaseModel):
     v: int
     t0: int | None = None   # v3: rows carry minutes after t0
+    sig: list | None = None   # first event of a send; ignored if malformed (never blocks rows)
     rows: list[RowV2Zone | RowV2 | RowV3 | RowV1] = Field(max_length=500)
 
 
@@ -60,6 +63,9 @@ BATTERY_STATES = ["unknown", "not_charging", "charging", "charged", "discharging
                   "fault", "disconnected"]
 POWER_SOURCES = ["unknown", "vin", "usb_host", "usb_adapter", "usb_otg", "battery"]
 BATTERY_TEMP_ZONES = ["unknown", "normal", "cold", "hot"]
+# Device OS NET_ACCESS_TECHNOLOGY_* codes (CellularSignal::getAccessTechnology()).
+ACCESS_TECH = ["unknown", "Wi-Fi", "GSM", "EDGE", "UTRAN", "CDMA", "LTE", "802.15.4",
+               "LTE Cat-M1", "LTE Cat-NB1"]
 
 
 def code_name(names: list[str], code: int) -> str:
@@ -71,6 +77,13 @@ INSERT INTO readings (device_id, ts, ambient, backscatter, pressure_pa, water_te
                       board_temp_c, battery_pct, battery_v, battery_state, power_source, battery_temp)
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 ON CONFLICT (device_id, ts) DO NOTHING
+"""
+
+
+INSERT_SIGNAL = """
+INSERT INTO network_reports (device_id, reported_at, rsrp_dbm, rsrq_db, access_tech, connect_s)
+VALUES (%s, %s, %s, %s, %s, %s)
+ON CONFLICT (device_id, reported_at) DO NOTHING
 """
 
 
@@ -117,5 +130,14 @@ def ingest(body: WebhookBody, authorization: str = Header(default="")):
     with psycopg.connect(DATABASE_URL) as conn, conn.cursor() as cur:
         cur.executemany(INSERT, params)
         inserted = cur.rowcount
+        if (batch.sig and len(batch.sig) == 4
+                and all(isinstance(x, int) or x is None for x in batch.sig)):
+            rsrp, rsrq, tech, connect_s = batch.sig
+            try:
+                reported = datetime.fromisoformat(body.published_at.replace("Z", "+00:00"))
+            except (AttributeError, ValueError):
+                reported = datetime.now(timezone.utc)
+            cur.execute(INSERT_SIGNAL, (body.coreid, reported, rsrp, rsrq,
+                                        code_name(ACCESS_TECH, tech or 0), connect_s))
     ack = max(acked, default=0)
     return {"ack": ack, "received": len(params), "inserted": inserted}

@@ -101,6 +101,22 @@ panel("state-timeline", "Charging state",
       options={"showValue": "auto", "mergeValues": True, "rowHeight": 0.8,
                "legend": {"showLegend": False}})
 
+# Cellular signal, one point per 6-hourly send (network_reports).
+NET_WHERE = "$__timeFilter(reported_at) AND device_id IN ($device)"
+points = {"drawStyle": "line", "showPoints": "always", "pointSize": 6, "spanNulls": False,
+          "insertNulls": 13 * 3600_000}   # break the line after two missed sends
+panel("timeseries", "Cellular signal strength (RSRP) and quality (RSRQ)",
+      "SELECT reported_at AS time, rsrp_dbm AS \"strength RSRP (dBm)\", rsrq_db AS \"quality RSRQ (dB)\" "
+      f"FROM network_reports WHERE {NET_WHERE} ORDER BY 1",
+      0, 41, 16, 8, unit="none", custom=points,
+      desc="Measured right after connecting, once per send. RSRP: above -90 good, below -110 weak. "
+           "RSRQ: above -10 good, below -15 poor.")
+panel("timeseries", "Time to connect",
+      f"SELECT reported_at AS time, connect_s AS \"seconds\" FROM network_reports WHERE {NET_WHERE} ORDER BY 1",
+      16, 41, 8, 8, unit="s", custom=points,
+      desc="Seconds from starting the cellular connection to being connected to the Particle cloud. "
+           "0 = the board was already connected (on external power).")
+
 dashboard = {
     "uid": "muon-sensors",
     "title": "Muon sensors",

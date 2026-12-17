@@ -96,6 +96,8 @@ Muon ──"sensors" event, every 6 h──▶ Particle Cloud ──webhook─�
   over I2C (Device OS did not report them on this board). Event format v3 sends rows as minutes after
   the batch start, so a 6 h batch (~984 bytes) is 1 data operation. Battery voltage, power source and
   battery temperature zone are still stored on the board but no longer sent.
+- The first event of each send also reports cellular signal strength (RSRP), quality (RSRQ), network
+  type and seconds to connect; the test database keeps them in `network_reports`.
 - The charger's input current limit is raised from its 100 mA default to 500 mA (`CHARGER_INPUT_LIMIT_MA`)
   for the 5 V 500 mA solar panel.
 - `ingest/`: Postgres 17 + FastAPI + Grafana in Docker (`docker compose up -d` in `ingest/`).

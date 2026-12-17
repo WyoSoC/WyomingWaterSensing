@@ -76,3 +76,9 @@ Cellular-only, power data and battery temperature zone added (event v2, API acce
 Device OS reported no battery/power data even with PMIC_DETECTION, so the firmware reads the
 bq24195 and MAX17043 directly. Finding: the charger sees no input power while the board is on
 this Mac's USB (REG08 = 0x00, not in HIZ) — the board runs on its battery (~3.53 V at 15:15).
+
+## Update (2026-12-17, 16:20 UTC)
+Charger input limit 500 mA for the solar panel (watchdog off). Signal report `sig` added to the
+first event of each send, stored in `network_reports`; first report -80 dBm RSRP, -10 dB RSRQ,
+LTE Cat-M1, 6 s to connect. Event limit raised to 1024 bytes and board temperature sent with
+1 decimal, because daytime 24-row batches (~1,008 bytes) were splitting into two events.
