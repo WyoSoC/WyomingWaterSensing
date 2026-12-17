@@ -16,12 +16,13 @@
  *   (charge %, voltage, charging state, power source), taken when the row closes.
  * - CELLULAR_ONLY: connects over cellular with Wi-Fi switched off.
  *
- * Event "sensors": {"v":3,"t0":<first row ts>,["sig":[rsrp_dbm,rsrq_db,access_tech,connect_s],]
- *   "rows":[[minutes_after_t0,ambient,backscatter,
- *   pressure_pa,water_temp_c,n,board_temp_c,battery_pct,battery_state],...]}
- *   null = no good reading. battery_state is a System.batteryState() code.
- *   Up to 1024 bytes (1 data operation); "sig" only in the first event of a send. Battery voltage, power source and
- *   battery temperature zone are kept in flash on the board but not sent.
+ * Event "sensors" (format v1, docs/ingest-api-spec.md):
+ *   {"v":1,"t0":<ts of first row>,"dt":<row interval s>,["sig":[rsrp_dbm,rsrq_db,access_tech,connect_s],]
+ *    "rows":[[ambient,backscatter,pressure_pa,water_temp_c,board_temp_c,battery_pct,battery_state],...]}
+ *   Row i is the average of the readings in [t0 + i*dt, t0 + (i+1)*dt). null = no good reading.
+ *   battery_state is a System.batteryState() code. "sig" only in the first event of a send.
+ *   Up to 1024 bytes (1 data operation). Battery voltage, power source and battery
+ *   temperature zone are kept in flash on the board but not sent.
  * Receipt (webhook response to <deviceID>/hook-response/sensors): {"ack":<newest ts>,...}
  */
 #include "Particle.h"
@@ -353,21 +354,19 @@ static String signalJson() {
 #endif
 }
 
-// Rows carry their time as minutes after the batch's first row (t0), which keeps
-// a 6 h batch (24 rows) within 1024 bytes = 1 data operation.
+// Rows are consecutive 15-minute averages: row i is at t0 + i*dt, so rows carry no time.
+// A 6 h batch (24 rows) is ~880 bytes: 1 data operation.
 static String batchJson(const Record *r, int n) {
-    String s = String::format("{\"v\":3,\"t0\":%lu,", n ? (unsigned long)r[0].ts : 0UL);
+    String s = String::format("{\"v\":1,\"t0\":%lu,\"dt\":%d,", n ? (unsigned long)r[0].ts : 0UL, ROW_S);
     s += sigJson;
     s += "\"rows\":[";
     for (int i = 0; i < n; i++) {
         uint8_t f = r[i].flags;
         if (i) s += ",";
-        s += String::format("[%lu,", (unsigned long)((r[i].ts - r[0].ts) / 60));
-        s += (f & REC_OPTICAL_OK) ? String(r[i].ambient) + "," + String(r[i].backscatter) + ","
-                                  : String("null,null,");
+        s += (f & REC_OPTICAL_OK) ? String::format("[%u,%u,", r[i].ambient, r[i].backscatter)
+                                  : String("[null,null,");
         s += (f & REC_PRESSURE_OK) ? String::format("%ld,%.2f,", (long)r[i].pressure, r[i].temp / 100.0)
                                    : String("null,null,");
-        s += String(r[i].n) + ",";
         s += (f & REC_BOARD_TEMP_OK) ? String::format("%.1f,", r[i].boardTemp / 100.0) : String("null,");
         s += (f & REC_BATTERY_OK) ? String::format("%.1f,", r[i].battPct10 / 10.0) : String("null,");
         s += String::format("%u]", r[i].battState);
@@ -375,10 +374,14 @@ static String batchJson(const Record *r, int n) {
     return s + "]}";
 }
 
-// Builds the next batch from the oldest unconfirmed rows, up to MAX_EVENT_BYTES.
+// Builds the next batch from the oldest unconfirmed rows: consecutive rows only (a batch
+// ends at a gap, e.g. after a power loss), up to the event size limit.
 static String nextBatch() {
     Record recs[40];
     int n = store.read(store.acked(), recs, 40);
+    for (int i = 1; i < n; i++) {
+        if (recs[i].ts != recs[0].ts + (uint32_t)i * ROW_S) { n = i; break; }
+    }
     String data;
     size_t maxBytes = min((size_t)MAX_EVENT_BYTES, (size_t)Particle.maxEventDataSize());
     while (n > 0) {

@@ -69,7 +69,7 @@ over cellular to a database, which drove most of the new code:
 
 1. **Sampling and averaging.** One reading every 5 minutes; 3 readings are averaged into one row
    every 15 minutes, stamped with the row's start time (UTC). Failed reads are left out of the
-   average, and each row records how many readings it used (`n`). Readings happen at fixed clock
+   average; a value is null only if all 3 readings failed. Readings happen at fixed clock
    times (:00, :05, :10, …), so rows from different boards line up.
 2. **Flash store with database receipts** (`RowStore`). Each finished row is written to flash
    immediately as a 24-byte record. A row is kept until the database confirms it: the ingest API

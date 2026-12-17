@@ -82,3 +82,9 @@ Charger input limit 500 mA for the solar panel (watchdog off). Signal report `si
 first event of each send, stored in `network_reports`; first report -80 dBm RSRP, -10 dB RSRQ,
 LTE Cat-M1, 6 s to connect. Event limit raised to 1024 bytes and board temperature sent with
 1 decimal, because daytime 24-row batches (~1,008 bytes) were splitting into two events.
+
+## Update (2026-12-17, 16:30 UTC)
+Single event format, renumbered v1: {"v":1,"t0","dt","sig","rows":[[ambient,backscatter,
+pressure_pa,water_temp_c,board_temp_c,battery_pct,battery_state]]}. Rows carry no time (row i
+at t0 + i*dt; a batch ends at a gap) and no reading count. 24 rows ~880 bytes. The API accepts
+only this format; the test database dropped n_samples, battery_v, power_source and battery_temp.

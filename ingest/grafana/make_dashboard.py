@@ -84,19 +84,15 @@ series("Backscatter (IR proximity)", "backscatter", "none", 0, 13, 12, 9,
        desc="VCNL4010 raw counts, 15 min rows. LED current 50 mA.")
 series("Ambient light", "ambient", "none", 12, 13, 12, 9,
        desc="VCNL4010 raw counts, 15 min rows.")
-series("Readings per row", "n_samples", "none", 0, 22, 24, 6,
-       desc="5-minute readings in each 15 min row: 3 is normal (rows before 2026-12-17 used 10 s rows of 10).")
-
-# Battery and board (one value per 15 min row; empty before 2026-12-17 afternoon).
-series("Battery charge", "battery_pct", "percent", 0, 28, 12, 8, decimals=1,
+series("Battery charge", "battery_pct", "percent", 0, 22, 12, 8, decimals=1,
        desc="MAX17043 fuel gauge state of charge (estimated from the cell voltage).")
-series("Board temperature", "board_temp_c", "celsius", 12, 28, 12, 8, decimals=2,
+series("Board temperature", "board_temp_c", "celsius", 12, 22, 12, 8, decimals=2,
        desc="Muon TMP112A on-board sensor: the stand-in for battery temperature "
             "(the battery thermistor is wired only to the charger).")
 panel("state-timeline", "Charging state",
       "SELECT ts AS time, battery_state AS \"charging\" FROM readings "
       f"WHERE {WHERE} AND battery_state IS NOT NULL ORDER BY ts",
-      0, 36, 24, 5, fmt="table",
+      0, 30, 24, 5, fmt="table",
       desc="charging / charged / not_charging = external power present; discharging = running on battery.",
       options={"showValue": "auto", "mergeValues": True, "rowHeight": 0.8,
                "legend": {"showLegend": False}})
@@ -108,12 +104,12 @@ points = {"drawStyle": "line", "showPoints": "always", "pointSize": 6, "spanNull
 panel("timeseries", "Cellular signal strength (RSRP) and quality (RSRQ)",
       "SELECT reported_at AS time, rsrp_dbm AS \"strength RSRP (dBm)\", rsrq_db AS \"quality RSRQ (dB)\" "
       f"FROM network_reports WHERE {NET_WHERE} ORDER BY 1",
-      0, 41, 16, 8, unit="none", custom=points,
+      0, 35, 16, 8, unit="none", custom=points,
       desc="Measured right after connecting, once per send. RSRP: above -90 good, below -110 weak. "
            "RSRQ: above -10 good, below -15 poor.")
 panel("timeseries", "Time to connect",
       f"SELECT reported_at AS time, connect_s AS \"seconds\" FROM network_reports WHERE {NET_WHERE} ORDER BY 1",
-      16, 41, 8, 8, unit="s", custom=points,
+      16, 35, 8, 8, unit="s", custom=points,
       desc="Seconds from starting the cellular connection to being connected to the Particle cloud. "
            "0 = the board was already connected (on external power).")
 

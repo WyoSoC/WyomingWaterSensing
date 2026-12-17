@@ -561,59 +561,6 @@
     {
       "id": 10,
       "type": "timeseries",
-      "title": "Readings per row",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "sensors-pg"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 22,
-        "w": 24,
-        "h": 6
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "sensors-pg"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT ts AS time, device_id AS metric, n_samples AS value FROM readings WHERE $__timeFilter(ts) AND device_id IN ($device) ORDER BY ts"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "custom": {
-            "insertNulls": 1200000,
-            "spanNulls": false,
-            "lineWidth": 2,
-            "fillOpacity": 8,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "none"
-        }
-      },
-      "description": "5-minute readings in each 15 min row: 3 is normal (rows before 2026-12-17 used 10 s rows of 10)."
-    },
-    {
-      "id": 11,
-      "type": "timeseries",
       "title": "Battery charge",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -621,7 +568,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 28,
+        "y": 22,
         "w": 12,
         "h": 8
       },
@@ -666,7 +613,7 @@
       "description": "MAX17043 fuel gauge state of charge (estimated from the cell voltage)."
     },
     {
-      "id": 12,
+      "id": 11,
       "type": "timeseries",
       "title": "Board temperature",
       "datasource": {
@@ -675,7 +622,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 28,
+        "y": 22,
         "w": 12,
         "h": 8
       },
@@ -720,7 +667,7 @@
       "description": "Muon TMP112A on-board sensor: the stand-in for battery temperature (the battery thermistor is wired only to the charger)."
     },
     {
-      "id": 13,
+      "id": 12,
       "type": "state-timeline",
       "title": "Charging state",
       "datasource": {
@@ -729,7 +676,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 36,
+        "y": 30,
         "w": 24,
         "h": 5
       },
@@ -761,7 +708,7 @@
       "description": "charging / charged / not_charging = external power present; discharging = running on battery."
     },
     {
-      "id": 14,
+      "id": 13,
       "type": "timeseries",
       "title": "Cellular signal strength (RSRP) and quality (RSRQ)",
       "datasource": {
@@ -770,7 +717,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 41,
+        "y": 35,
         "w": 16,
         "h": 8
       },
@@ -804,7 +751,7 @@
       "description": "Measured right after connecting, once per send. RSRP: above -90 good, below -110 weak. RSRQ: above -10 good, below -15 poor."
     },
     {
-      "id": 15,
+      "id": 14,
       "type": "timeseries",
       "title": "Time to connect",
       "datasource": {
@@ -813,7 +760,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 41,
+        "y": 35,
         "w": 8,
         "h": 8
       },

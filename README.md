@@ -93,8 +93,8 @@ Muon ──"sensors" event, every 6 h──▶ Particle Cloud ──webhook─�
 - Sends over cellular only (`CELLULAR_ONLY` in `config.h`; Wi-Fi is kept off while connecting).
 - Each row also carries board temperature (Muon TMP112A, the stand-in for battery temperature),
   battery charge % (MAX17043, estimated from cell voltage) and charging state (bq24195), read directly
-  over I2C (Device OS did not report them on this board). Event format v3 sends rows as minutes after
-  the batch start, so a 6 h batch (~984 bytes) is 1 data operation. Battery voltage, power source and
+  over I2C (Device OS did not report them on this board). Event format v1 (`docs/ingest-api-spec.md`) sends
+  consecutive 15 min averages without timestamps, so a 6 h batch (~880 bytes) is 1 data operation. Battery voltage, power source and
   battery temperature zone are still stored on the board but no longer sent.
 - The first event of each send also reports cellular signal strength (RSRP), quality (RSRQ), network
   type and seconds to connect; the test database keeps them in `network_reports`.

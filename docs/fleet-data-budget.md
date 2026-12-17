@@ -37,41 +37,39 @@ events.**
 | Send | every **6 h** (00, 06, 12, 18 UTC) | Number of cellular connections and events. |
 
 Readings are averaged on the board because single optical backscatter readings are noisy; the
-average of 3 smooths that out at no data cost. The row keeps `n` (readings used), so a row
-with failed readings can be spotted.
+average of 3 smooths that out at no data cost. Only the 15-minute averages are sent.
 
 ## 3. Cost of one send
 
-The v3 event format sends each row as a JSON array of about 40 bytes, with time as minutes after
-the first row of the batch:
+Each row is a JSON array of about 35 bytes with no timestamp: the event gives the first row's
+time (`t0`) and the row interval (`dt`), and rows are consecutive.
 
 ```json
-{"v":3,"t0":1797500700,"sig":[-80,-10,8,6],"rows":[[0,453,9574,78020,15.44,3,19.3,1.6,2],[15,...],...]}
+{"v":1,"t0":1797500700,"dt":900,"sig":[-80,-10,8,6],"rows":[[453,9574,78020,15.44,19.3,1.6,2],...]}
 ```
 
 `sig` (signal strength, quality, network type, seconds to connect) is added once per send, in
 the first event: ~22 bytes. Board temperature is sent with 1 decimal (the sensor's real
-resolution) to keep a 6-hour batch within one event.
+resolution).
 
 | Rows in one send | Event bytes (typical) | Events | Receipts | Data operations |
 |---|---|---|---|---|
-| 12 (3 h of rows) | ~500 | 1 | 1 | 2 |
-| **24 (6 h)** | **~1,000** | **1** | **1** | **2** |
-| 48 (12 h) | ~1,950 | 2 | 2 | 4 |
-| 96 (24 h) | ~3,900 | 4 | 4 | 8 |
+| 12 (3 h of rows) | ~460 | 1 | 1 | 2 |
+| **24 (6 h)** | **~880** | **1** | **1** | **2** |
+| 48 (12 h) | ~1,730 | 2 | 2 | 4 |
+| 96 (24 h) | ~3,420 | 4 | 4 | 8 |
 
 Each event waits for its own database receipt before the next is sent, so data operations per
 send = 2 × events. **6 hours of 15-minute rows is the largest batch that fits in one event**,
 which makes it the sweet spot: sending less often does not save data operations, it only adds
 latency.
 
-Measured with daytime values (ambient light in the hundreds, backscatter ~9,600, signal report
-included), 24 rows come to about 1,000 bytes; the limit is 1,024 (`Particle.maxEventDataSize()`
-on the M-SoM, and 1 data operation). Worst-case values (all fields at their longest, e.g.
-saturated light readings, negative temperatures and 100 % charge) reach about 1,150 bytes. The
-firmware never builds an event over the limit: it splits the batch instead, so in that case the
-send costs 4 data operations instead of 2. **This is the tightest margin in the design**: adding
-any per-row field will push 6-hour batches into two events.
+Sizes for 24 rows, signal report included: ~880 bytes with daytime values, ~810 at night. The
+limit is 1,024 bytes (`Particle.maxEventDataSize()` on the M-SoM, and 1 data operation), so
+**up to 28 rows fit in one event**: the 6-hour batch has ~140 bytes of headroom. Only with
+worst-case values (saturated light readings, negative temperatures, 100 % charge: ~1,070 bytes)
+does a send split into two events, costing 4 data operations instead of 2. The firmware never
+builds an event over the limit.
 
 ## 4. Fleet budget
 
